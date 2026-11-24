@@ -247,7 +247,9 @@ def _record(q, a, m, model, strategy, corpus, size, cost) -> dict:
     return {
         "question_id": q.id, "probe": q.probe, "model": model, "strategy": strategy,
         "corpus_size": size, "corpus_tokens": corpus.tokens, "answer": a.text, "citations": a.citations,
-        "accessed": a.accessed[:50], "n_accessed": len(a.accessed), "steps": a.steps, "seconds": a.seconds,
+        "accessed": a.accessed[:50], "n_accessed": len(a.accessed),
+        # first 10 retrieved passages, clipped: enough for v1 source_relevance without bloating files
+        "sources": [{"doc_id": d, "text": t[:1500]} for d, t in a.sources[:10]], "steps": a.steps, "seconds": a.seconds,
         "usage": a.usage.to_dict(), "skipped": a.skipped, "error": a.error, "metrics": m, "cost": cost,
     }
 

@@ -58,6 +58,9 @@ class Answer:
     text: str
     citations: list[str] = field(default_factory=list)
     accessed: list[str] = field(default_factory=list)  # documents whose content reached the model
+    # Retrieved passages (doc_id, text) as the model saw them; empty when nothing was retrieved
+    # (no_retrieval). Used by the v1 metric suite's source_relevance.
+    sources: list[tuple[str, str]] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
     steps: int = 0
@@ -120,7 +123,8 @@ class RAG(Strategy):
             {"role": "user", "content": f"{ctx}\n\nQuestion: {question}\nAnswer:"},
         ], static_prefix_tokens=estimate_tokens(SYSTEM))
         accessed = list(dict.fromkeys(c.doc_id for c, _ in hits))
-        return Answer(text=res.text, accessed=accessed, usage=res.usage, steps=1)
+        return Answer(text=res.text, accessed=accessed, usage=res.usage, steps=1,
+                      sources=[(c.doc_id, c.text) for c, _ in hits])
 
 
 class RetrieveRead(Strategy):
@@ -131,14 +135,16 @@ class RetrieveRead(Strategy):
         self.mode, self.m, self.max_context_tokens = mode, docs, max_context_tokens
 
     def _answer(self, question, scope):
-        ids = self.index.search_documents(question, m=self.m, scope=scope, mode=self.mode)
+        picked = self.index.search_documents_with_chunks(question, m=self.m, scope=scope, mode=self.mode)
+        ids = [d for d, _ in picked]
         docs = [self.index.corpus.by_id[i] for i in ids]
         ctx = format_docs(docs, max_tokens=self.max_context_tokens)
         res = self.model.chat([
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": f"{ctx}\n\nQuestion: {question}\nAnswer:"},
         ], static_prefix_tokens=estimate_tokens(SYSTEM))
-        return Answer(text=res.text, accessed=ids, usage=res.usage, steps=1)
+        return Answer(text=res.text, accessed=ids, usage=res.usage, steps=1,
+                      sources=[(d, c.text) for d, c in picked])
 
 
 AGENT_SYSTEM = (
@@ -171,14 +177,15 @@ class Agentic(Strategy):
             res = self.model.chat(messages, tools=None if final_turn else schemas, static_prefix_tokens=prefix)
             usage += res.usage
             if not res.tool_calls:
-                return Answer(text=res.text, accessed=sorted(tb.accessed), usage=usage, steps=step)
+                return Answer(text=res.text, accessed=sorted(tb.accessed), usage=usage, steps=step,
+                              sources=tb.passages)
             messages.append(res.raw_message or {"role": "assistant", "content": res.text, "tool_calls": [
                 {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
                 for c in res.tool_calls]})
             for c in res.tool_calls:
                 messages.append({"role": "tool", "tool_call_id": c.id, "content": tb.call(c.name, c.arguments)})
         return Answer(text="", accessed=sorted(tb.accessed), usage=usage, steps=self.max_steps,
-                      error="no final answer")
+                      error="no final answer", sources=tb.passages)
 
 
 STRATEGIES: dict[str, type[Strategy]] = {

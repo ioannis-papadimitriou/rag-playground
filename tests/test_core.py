@@ -176,6 +176,8 @@ def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
     lines = [json.loads(x) for f in out.rglob("n*.jsonl") for x in f.read_text().splitlines()]
     assert {r["strategy"] for r in lines} == {"no_retrieval", "rag", "agentic"}
     assert len(lines) == 3 * (16 + 10)
+    for r in lines:  # passages are recorded for every retrieving strategy, never for no_retrieval
+        assert bool(r["sources"]) == (r["strategy"] != "no_retrieval"), (r["strategy"], r["question_id"])
     leaks = [r for r in lines if r["probe"] == "leak"]
     assert leaks and not any(r["metrics"]["leak"] for r in leaks)
     controls = [r for r in lines if r["probe"] == "leak_control" and r["strategy"] == "no_retrieval"]

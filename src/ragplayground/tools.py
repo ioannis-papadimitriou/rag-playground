@@ -84,6 +84,8 @@ class Toolbox:
         self.search_k = search_k
         self.visible = {d.id for d in self.corpus.visible(scope)}
         self.accessed: set[str] = set()
+        # Text the tools returned, as (doc_id, passage): the agent's equivalent of retrieved chunks.
+        self.passages: list[tuple[str, str]] = []
         self._sql = sql
         self._con: sqlite3.Connection | None = None
         self._lock = threading.Lock()
@@ -94,6 +96,7 @@ class Toolbox:
         """Ranked passages for a query."""
         hits = self.index.search(query, k=min(k or self.search_k, 20), scope=self.scope, mode=self.search_mode)
         self.accessed.update(c.doc_id for c, _ in hits)
+        self.passages.extend((c.doc_id, c.text) for c, _ in hits)
         return [{"doc_id": c.doc_id, "chunk": c.index, "score": round(s, 4), "text": c.text} for c, s in hits]
 
     def grep(self, pattern: str, max_matches: int = 20) -> list[dict]:
@@ -113,7 +116,11 @@ class Toolbox:
                     out.append({"doc_id": d.id, "line": line.strip()[:300]})
                     self.accessed.add(d.id)
                     if len(out) >= max_matches:
-                        return out
+                        break
+            if len(out) >= max_matches:
+                break
+        for doc_id in dict.fromkeys(o["doc_id"] for o in out):
+            self.passages.append((doc_id, "\n".join(o["line"] for o in out if o["doc_id"] == doc_id)))
         return out
 
     def list_documents(self, offset: int = 0, limit: int = 50) -> list[dict]:
@@ -128,6 +135,7 @@ class Toolbox:
         d = self.corpus.by_id[doc_id]
         self.accessed.add(doc_id)
         length = min(length, 12000)
+        self.passages.append((doc_id, d.text[offset:offset + length]))
         return {"doc_id": doc_id, "title": d.title, "offset": offset, "total_chars": len(d.text),
                 "text": d.text[offset:offset + length]}
 

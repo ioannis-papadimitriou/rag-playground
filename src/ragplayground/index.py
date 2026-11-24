@@ -142,10 +142,14 @@ class ChunkIndex:
     def search_documents(self, query: str, m: int = 3, scope: Scope = UNRESTRICTED, mode: str = "hybrid",
                          chunk_k: int = 50) -> list[str]:
         """Top-m document ids, ranked by their best chunk."""
-        seen: list[str] = []
+        return [d for d, _ in self.search_documents_with_chunks(query, m, scope, mode, chunk_k)]
+
+    def search_documents_with_chunks(self, query: str, m: int = 3, scope: Scope = UNRESTRICTED,
+                                     mode: str = "hybrid", chunk_k: int = 50) -> list[tuple[str, Chunk]]:
+        """Top-m (document id, best chunk) pairs."""
+        best: dict[str, Chunk] = {}
         for chunk, _ in self.search(query, k=chunk_k, scope=scope, mode=mode, candidates=max(chunk_k, 50)):
-            if chunk.doc_id not in seen:
-                seen.append(chunk.doc_id)
-            if len(seen) == m:
+            best.setdefault(chunk.doc_id, chunk)
+            if len(best) == m:
                 break
-        return seen
+        return list(best.items())
