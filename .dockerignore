@@ -1,0 +1,17 @@
+.git
+.env
+.venv
+rag_app_env
+**/node_modules
+**/__pycache__
+data
+uploads
+sessions
+logs
+curated_search
+curated_summaries
+evaluation_results_search
+evaluation_results_summary
+qa_docs
+runs
+linkedin.txt

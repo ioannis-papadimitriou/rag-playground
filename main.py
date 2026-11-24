@@ -1,5 +1,7 @@
 from flask import Flask, request, jsonify, session
 from flask_cors import CORS
+import os
+import secrets
 import uuid
 import pandas as pd
 import json
@@ -13,7 +15,8 @@ from logging_config import logger
 # Initialize Flask app
 app = Flask(__name__)
 CORS(app)
-app.secret_key = 'your_secret_key'  # Change in production
+# Set FLASK_SECRET_KEY in production; the random fallback invalidates sessions on restart.
+app.secret_key = os.environ.get('FLASK_SECRET_KEY') or secrets.token_hex(32)
 
 # Configuration
 UPLOAD_FOLDER = Path('uploads')
@@ -369,4 +372,4 @@ def delete_session(session_id):
         return jsonify({"success": False, "message": str(e)})
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')

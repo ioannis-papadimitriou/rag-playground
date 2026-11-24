@@ -1,6 +1,44 @@
-# RAG Chat Application
+# RAG Playground
 
-A React-Flask application that implements Retrieval-Augmented Generation (RAG) for document-based conversations. This application allows users to upload documents (PDFs, CSVs) and chat with an AI that can reference and retrieve information from these documents.
+**An evaluation framework for RAG and retrieval strategies** — companion code to
+[*RAG Playground: A Framework for Systematic Evaluation of Retrieval Strategies and Prompt Engineering in RAG Systems*](https://arxiv.org/abs/2412.12322) (arXiv:2412.12322).
+
+**Result in one line:** on 319 human-curated QA pairs, moving from naive vector retrieval to hybrid
+search and ReAct-style agents raised the pass rate from 63.0% to 72.7% (Qwen 2.5) and from 48.6% to 62.9% (Llama 3.1),
+with all models running locally.
+
+| Model | Strategy | Pass rate | Overall score |
+|---|---|---|---|
+| Qwen 2.5 | Naive vector search | 63.0% | 0.744 ± 0.197 |
+| Qwen 2.5 | Naive + reranker | 66.5% | 0.763 ± 0.179 |
+| Qwen 2.5 | ReAct agent, hybrid | 65.8% | 0.762 ± 0.149 |
+| Qwen 2.5 | Custom agent, hybrid | 70.6% | 0.786 ± 0.154 |
+| Qwen 2.5 | Hybrid search (vector + BM25) | **72.7%** | 0.784 ± 0.158 |
+| Llama 3.1 | Naive + reranker | 48.6% | 0.658 ± 0.250 |
+| Llama 3.1 | Hybrid search (vector + BM25) | 52.4% | 0.685 ± 0.235 |
+| Llama 3.1 | ReAct agent, hybrid | **62.9%** | 0.749 ± 0.166 |
+
+Pass = at least 6 of 8 metrics above threshold (see [Evaluation Metrics](#evaluation-metrics)).
+The custom-agent and ReAct runs answered 310–316 of the 319 questions.
+
+```bibtex
+@misc{papadimitriou2024ragplayground,
+  title         = {RAG Playground: A Framework for Systematic Evaluation of Retrieval Strategies and Prompt Engineering in RAG Systems},
+  author        = {Papadimitriou, Ioannis and Gialampoukidis, Ilias and Vrochidis, Stefanos and Kompatsiaris, Ioannis},
+  year          = {2024},
+  eprint        = {2412.12322},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url           = {https://arxiv.org/abs/2412.12322}
+}
+```
+
+> **Reproducing the paper:** check out the tag [`v1.0-paper`](../../tree/v1.0-paper) and use the pinned
+> environment in [`paper/`](paper/).
+
+## Application
+
+The React + Flask application used in the paper.
 
 ## Features
 
@@ -57,8 +95,8 @@ Running a full suite of ablation experiments with 2-3 different models costs rou
 
 1. Clone the repository
 ```bash
-git clone [your-repo-url]
-cd [repo-name]
+git clone https://github.com/ioannis-papadimitriou/rag-playground.git
+cd rag-playground
 ```
 
 2. Create and activate virtual environment
@@ -84,8 +122,6 @@ cd rag-frontend
 ```bash
 npm install
 ```
-
-# RAG Playground 
 
 ## Data Generation and Processing
 
@@ -171,8 +207,8 @@ The repository includes a script (`finetuning/unsloth.py`) for finetuning LLMs o
 
 1. Start the Flask backend
 ```bash
-# In the root directory
-python app.py
+# In the root directory (FLASK_DEBUG=1 enables the debugger; never expose it)
+FLASK_DEBUG=1 python main.py
 ```
 
 2. Start the React frontend
@@ -191,9 +227,14 @@ cd rag-frontend
 npm run build
 ```
 
-2. Run with Docker Compose
+2. Create `.env` from the example and set `FLASK_SECRET_KEY`
 ```bash
-docker-compose up --build
+cp .env.example .env
+```
+
+3. Run with Docker Compose
+```bash
+docker compose up --build
 ```
 
 ## Usage
@@ -601,21 +642,10 @@ flowchart LR
 4. Push to the branch
 5. Create a Pull Request
 
-Copy## Citation
+## Citation
 
-If you use RAG Playground in your research, please cite this paper:
+See the BibTeX entry at the top of this README.
 
-```bibtex
-@misc{papadimitriou2024ragplaygroundframeworksystematic,
-      title={RAG Playground: A Framework for Systematic Evaluation of Retrieval Strategies and Prompt Engineering in RAG Systems}, 
-      author={Ioannis Papadimitriou and Ilias Gialampoukidis and Stefanos Vrochidis and Ioannis and Kompatsiaris},
-      year={2024},
-      eprint={2412.12322},
-      archivePrefix={arXiv},
-      primaryClass={cs.LG},
-      url={https://arxiv.org/abs/2412.12322}, 
-}
-```
 ## License
 
 GPL

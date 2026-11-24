@@ -16,3 +16,9 @@ reports/qa_reports
 reports/summary_reports
 queue.sh
 various_test_files
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+paper/hf_dataset/
