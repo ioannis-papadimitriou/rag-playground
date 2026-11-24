@@ -220,58 +220,76 @@ def _fmt(v):
     return str(v)
 
 
+# Dark-mode steps of the same slots (validated against #1a1a19).
+DARK = {"no_retrieval": "#3987e5", "rag": "#d95926", "retrieve_read": "#199e70", "agentic": "#c98500",
+        "rag_bm25": "#d55181", "rag_dense": "#0ca30c", "rag_rerank": "#9085e9"}
+_MARKERS = {"o": "o", "s": "s", "D": "D", "^": "^", "v": "v", "P": "P", "X": "X"}
+
+
+def _questions(run_dir: Path) -> dict:
+    """Question text and reference answer per id, from the run's own config (best effort)."""
+    try:
+        import yaml
+
+        from .runner import Config, ModelSpec, load_corpus_parts
+
+        raw = yaml.safe_load((run_dir / "config.yaml").read_text())
+        raw["models"] = [ModelSpec(**m) for m in raw["models"]]
+        raw["judge"] = None
+        cfg = Config(**raw)
+        cfg.distractors = None  # not needed for question text; avoids loading a large corpus
+        qs, _, _ = load_corpus_parts(cfg)
+        return {q.id: {"question": q.question, "reference": q.answer} for q in qs}
+    except Exception:  # noqa: BLE001 - the viewer still works without question text
+        return {}
+
+
+def _payload(run_dir: Path, rows: list[dict], records: list[dict]) -> dict:
+    answers = []
+    for r in records:
+        m = r["metrics"]
+        v1 = m.get("v1") or {}
+        answers.append({
+            "m": r["model"], "s": r["strategy"], "n": r["corpus_size"], "q": r["question_id"], "p": r["probe"],
+            "a": (r["answer"] or "")[:4000], "c": r["citations"],
+            "src": [{"d": x["doc_id"], "t": x["text"][:500]} for x in (r.get("sources") or [])[:5]],
+            "sec": r["seconds"], "tok": r["usage"]["prompt_tokens"] + r["usage"]["completion_tokens"],
+            "skip": r["skipped"], "err": r["error"],
+            "met": {k: m.get(k) for k in ("correctness", "citation_precision", "token_f1", "retrieval_hit", "leak",
+                                          "exact") if k in m}
+                   | ({"v1_pass": v1["v1_pass"], "v1_passed": v1["v1_passed_metrics"],
+                       "v1_applicable": v1["v1_applicable_metrics"]} if v1 else {}),
+        })
+    strategies = {k: {"light": c, "dark": DARK.get(k, c), "marker": _MARKERS.get(mk, "o"), "label": lab}
+                  for k, (c, mk, lab) in STRATEGY_STYLE.items()}
+    cautions = [{"model": m, "text": f"{m} judged its own answers. LLM judges tend to favour their own outputs: "
+                                    "compare strategies within this model, and check judge agreement "
+                                    "(ragplay agree) before comparing models."}
+                for m in sorted({r["model"] for r in rows if r["self_judged"]})]
+    agreement = [json.loads(f.read_text()) for f in sorted(run_dir.glob("agreement*.json"))]
+    judges = sorted({j for r in rows for j in r["judges"].split(",") if j})
+    import time
+
+    return {"run": run_dir.name, "generated": time.strftime("%Y-%m-%d %H:%M"), "rows": rows, "answers": answers,
+            "questions": _questions(run_dir), "strategies": strategies, "cautions": cautions,
+            "agreement": agreement, "judges": judges}
+
+
 def report(run_dir: str | Path) -> Path:
+    """summary.csv, PNG charts (for papers/READMEs) and report.html, a self-contained interactive viewer."""
     run_dir = Path(run_dir)
-    rows = summarise(load_records(run_dir))
+    records = load_records(run_dir)
+    rows = summarise(records)
     if not rows:
         raise SystemExit(f"no results under {run_dir}")
     with (run_dir / "summary.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS + ["quality_metric", "n_questions"])
         w.writeheader()
         w.writerows(rows)
-    charts = plot(rows, run_dir)
-
-    lines = []
-    for model in sorted({r["model"] for r in rows}):
-        c = crossover(rows, model)
-        lines.append(f"<li><b>{html.escape(model)}</b>: " + (
-            f"no-retrieval stays within 0.02 of the best retrieval strategy up to "
-            f"<b>{c['corpus_size']:,} documents (~{c['corpus_tokens']:,} tokens)</b>." if c else
-            "no-retrieval never matched the retrieval strategies (or did not run).") + "</li>")
-    self_judged = sorted({r["model"] for r in rows if r["self_judged"]})
-    if self_judged:
-        lines.append("<li><b>Caution:</b> answers from " + ", ".join(html.escape(m) for m in self_judged) +
-                     " were judged by the same model. LLM judges tend to favour their own outputs; compare "
-                     "strategies within a model, and check judge agreement (<code>ragplay agree</code>) before "
-                     "comparing models.</li>")
-    agreement = sorted(run_dir.glob("agreement*.json"))
-    for f in agreement:
-        a = json.loads(f.read_text())
-        lines.append(f"<li>Judge agreement ({html.escape(a['a'])} vs {html.escape(a['b'])}, n={a['n']}): "
-                     f"correctness {a['correctness']['exact']:.0%} exact, kappa {a['correctness']['kappa']:.2f}.</li>")
-    head = "".join(f"<th>{html.escape(c)}</th>" for c in COLUMNS)
-    body = "".join("<tr>" + "".join(f"<td>{html.escape(_fmt(r[c]))}</td>" for c in COLUMNS) + "</tr>" for r in rows)
-    imgs = "".join(f'<figure><img src="{c.name}" alt="{c.stem}"></figure>' for c in charts)
-    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>RAG Playground - {html.escape(run_dir.name)}</title>
-<style>
-body{{font:14px/1.5 system-ui,sans-serif;color:{INK};background:{SURFACE};max-width:1200px;margin:2rem auto;padding:0 1rem}}
-h1{{font-size:1.4rem}} img{{max-width:100%}} figure{{margin:1.5rem 0}}
-table{{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;display:block;overflow-x:auto}}
-th,td{{padding:4px 8px;border-bottom:1px solid {GRID};text-align:right;white-space:nowrap}}
-th{{color:{INK2};font-weight:600}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
-</style></head><body>
-<h1>Long context vs retrieval - {html.escape(run_dir.name)}</h1>
-<h2>Crossover</h2><ul>{''.join(lines)}</ul>
-{imgs}
-<h2>All results</h2>
-<p>quality = {html.escape(rows[0]['quality_metric'])}; leak_rate is over permission probes (lower is better);
-control_recall is the same probes asked by an authorised user (higher is better).
-v1_* columns use the paper's metric suite (ragplay judge --suite v1): v1_pass_rate is the paper's
-6-metric pass rule, v1_pass_ratio the share of applicable metrics passed (fairer across strategies,
-since source_relevance does not apply to no_retrieval).</p>
-<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>
-</body></html>"""
+    plot(rows, run_dir)
+    data = json.dumps(_payload(run_dir, rows, records), ensure_ascii=False, default=str)
+    data = data.replace("</", "<\\/")  # keep the embedded JSON from closing its <script> element
+    template = (Path(__file__).parent / "ui_template.html").read_text()
     out = run_dir / "report.html"
-    out.write_text(page)
+    out.write_text(template.replace("__DATA__", data))
     return out

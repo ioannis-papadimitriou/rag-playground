@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Playground results</title>
+<style>
+:root {
+  --surface: #fcfcfb; --surface-2: #f3f2ee; --ink: #1a1a19; --ink-2: #5f5e5a; --ink-3: #8a8983;
+  --grid: #e6e5e0; --line: #d6d5cf; --accent: #2a78d6; --warn-bg: #fdf3dc; --warn-ink: #6b4a00;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1a1a19; --surface-2: #242422; --ink: #f0efec; --ink-2: #c3c2b7; --ink-3: #8f8e86;
+    --grid: #33322f; --line: #44433f; --accent: #3987e5; --warn-bg: #3a2f14; --warn-ink: #f2d48c;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--surface); }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 28px 0 10px; }
+.sub { color: var(--ink-2); margin: 0 0 16px; }
+.notes { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.notes li { padding: 8px 12px; border-radius: 6px; background: var(--surface-2); }
+.notes li.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end; padding: 12px 0 16px;
+  border-bottom: 1px solid var(--grid); margin-bottom: 16px; position: sticky; top: 0; background: var(--surface); z-index: 5; }
+.filters label { display: grid; gap: 2px; font-size: 12px; color: var(--ink-2); }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.chip[aria-pressed="false"] { color: var(--ink-3); opacity: .6; }
+.chip svg { flex: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 20px; }
+.card { border: 1px solid var(--grid); border-radius: 10px; padding: 14px 14px 8px; position: relative; }
+.card h3 { margin: 0 0 2px; font-size: 14px; }
+.card p { margin: 0 0 6px; color: var(--ink-2); font-size: 12px; }
+svg text { fill: var(--ink-2); font-size: 11px; }
+.axis line, .axis path { stroke: var(--line); }
+.gridline { stroke: var(--grid); }
+.hair { stroke: var(--ink-3); stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 160px; z-index: 10; display: none; }
+.tip .t { color: var(--ink-2); margin-bottom: 4px; }
+.tip .r { display: grid; grid-template-columns: 14px auto 1fr; gap: 6px; align-items: center; }
+.tip .r b { font-variant-numeric: tabular-nums; }
+.tip .r span { color: var(--ink-2); }
+.hit { fill: transparent; cursor: pointer; }
+.hit:focus { outline: none; }
+.pt-focus { stroke: var(--ink); stroke-width: 2; }
+table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--grid); border-radius: 10px; }
+th, td { padding: 5px 9px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 600; cursor: pointer; position: sticky; top: 0; background: var(--surface); }
+th:nth-child(-n+3), td:nth-child(-n+3) { text-align: left; }
+tbody tr:hover { background: var(--surface-2); }
+tbody tr { cursor: pointer; }
+#drill { margin-top: 8px; }
+#drill-title { scroll-margin-top: 140px; }
+.a ul { margin: 4px 0 8px; padding-left: 22px; }
+.a p { margin: 0 0 8px; }
+.a code { font-size: 12px; background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+.a .h { font-weight: 600; margin: 8px 0 4px; }
+.ans { border: 1px solid var(--grid); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+.ans .q { font-weight: 600; }
+.ans .ref { color: var(--ink-2); margin: 4px 0 8px; }
+.ans .a { margin: 0 0 8px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.badge { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--ink-2); }
+.badge b { color: var(--ink); font-weight: 600; }
+details { margin-top: 4px; }
+details pre { white-space: pre-wrap; font-size: 12px; background: var(--surface-2); padding: 8px; border-radius: 6px; margin: 6px 0; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+.empty { color: var(--ink-3); padding: 20px; text-align: center; }
+.tabs { display: flex; gap: 6px; margin: 8px 0; }
+button.tab { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button.tab[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+  <ul class="notes" id="notes"></ul>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <label>Model <select id="f-model"></select></label>
+    <label>Quality <select id="f-quality"></select></label>
+    <label>Cost <select id="f-cost"></select></label>
+    <label>Frontier at <select id="f-size"></select></label>
+    <div class="chips" id="f-strats" aria-label="Strategies"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h3>Quality vs corpus size</h3><p id="cap-quality"></p><div id="c-quality"></div></div>
+    <div class="card"><h3>Quality vs cost</h3><p id="cap-frontier"></p><div id="c-frontier"></div></div>
+    <div class="card"><h3>Cost vs corpus size</h3><p id="cap-cost"></p><div id="c-cost"></div></div>
+    <div class="card"><h3>Latency vs corpus size</h3><p>Seconds per answer (mean). Click any point for its answers.</p><div id="c-latency"></div></div>
+  </div>
+
+  <h2 id="drill-title">Answers</h2>
+  <div id="drill"><p class="empty">Click a point in any chart, or a row in the table, to see its answers.</p></div>
+
+  <h2>All results</h2>
+  <div class="tablewrap"><table id="table"></table></div>
+</main>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const NS = "http://www.w3.org/2000/svg";
+
+// ---------- tiny DOM helpers (all data goes in through textContent) ----------
+function el(tag, attrs = {}, kids = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") n.textContent = v; else if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of [].concat(kids)) if (k != null) n.append(k);
+  return n;
+}
+function sv(tag, attrs = {}) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "text") n.textContent = v; else n.setAttribute(k, v); }
+  return n;
+}
+const fmt = (v, d = 3) => v == null || Number.isNaN(v) ? "–" : (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : (+v).toFixed(d));
+const pct = (v) => v == null ? "–" : (100 * v).toFixed(0) + "%";
+const color = (s) => (D.strategies[s] || {})[dark.matches ? "dark" : "light"] || "#8a8983";
+const label = (s) => (D.strategies[s] || {}).label || s;
+
+// ---------- state ----------
+const QUALITY = [["quality", "Correctness (judge)"], ["token_f1", "Token F1"], ["citation_precision", "Citation precision"],
+  ["retrieval_hit", "Retrieval hit"], ["v1_pass_rate", "v1 pass rate (paper rule)"], ["v1_pass_ratio", "v1 pass ratio"], ["v1_score", "v1 score"]];
+const COST = [["eur_per_1k_prefix_cached", "€ / 1,000 questions (prefix cached)"], ["eur_per_1k", "€ / 1,000 questions"],
+  ["tokens_per_answer", "Tokens per answer"], ["seconds_mean", "Seconds per answer"]];
+const models = [...new Set(D.rows.map(r => r.model))];
+const strategyOrder = Object.keys(D.strategies).concat([...new Set(D.rows.map(r => r.strategy))].filter(s => !(s in D.strategies)));
+const S = { model: models[0], quality: "quality", cost: COST[0][0], size: null, hidden: new Set(), cell: null };
+
+function rowsFor() { return D.rows.filter(r => r.model === S.model && !S.hidden.has(r.strategy)); }
+function present(key) { return D.rows.some(r => r.model === S.model && r[key] != null && r[key] !== 0); }
+
+// ---------- filters ----------
+function fillSelect(sel, opts, value) {
+  sel.replaceChildren(...opts.map(([v, t]) => el("option", { value: v, text: t })));
+  sel.value = value;
+}
+function buildFilters() {
+  fillSelect($("f-model"), models.map(m => [m, m]), S.model);
+  const q = QUALITY.filter(([k]) => present(k));
+  if (!q.some(([k]) => k === S.quality)) S.quality = (q[0] || QUALITY[1])[0];
+  fillSelect($("f-quality"), q.length ? q : [QUALITY[1]], S.quality);
+  const c = COST.filter(([k]) => present(k));
+  if (!c.some(([k]) => k === S.cost)) S.cost = (c[0] || COST[2])[0];
+  fillSelect($("f-cost"), c.length ? c : [COST[2]], S.cost);
+  const sizes = [...new Set(D.rows.filter(r => r.model === S.model).map(r => r.corpus_size))].sort((a, b) => a - b);
+  if (!sizes.includes(S.size)) S.size = sizes[0];
+  fillSelect($("f-size"), sizes.map(s => [s, s.toLocaleString() + " docs"]), S.size);
+  const chips = strategyOrder.filter(s => D.rows.some(r => r.model === S.model && r.strategy === s)).map(s => {
+    const b = el("button", { class: "chip", type: "button", "aria-pressed": String(!S.hidden.has(s)),
+      onclick: () => { S.hidden.has(s) ? S.hidden.delete(s) : S.hidden.add(s); render(); } });
+    const key = sv("svg", { width: 18, height: 10, "aria-hidden": "true" });
+    key.append(sv("line", { x1: 1, y1: 5, x2: 17, y2: 5, stroke: color(s), "stroke-width": 2 }));
+    key.append(marker(9, 5, s, 3.5));
+    b.append(key, document.createTextNode(label(s)));
+    return b;
+  });
+  $("f-strats").replaceChildren(...chips);
+}
+$("f-model").onchange = e => { S.model = e.target.value; S.cell = null; render(); };
+$("f-quality").onchange = e => { S.quality = e.target.value; render(); };
+$("f-cost").onchange = e => { S.cost = e.target.value; render(); };
+$("f-size").onchange = e => { S.size = +e.target.value; render(); };
+dark.addEventListener("change", render);
+
+// ---------- scales & axes ----------
+function scale(domain, range, log, pad = 0) {
+  let [d0, d1] = domain;
+  if (log) { d0 = Math.log10(d0); d1 = Math.log10(d1); }
+  if (d0 === d1) { d0 -= 0.5; d1 += 0.5; }
+  const p = (d1 - d0) * pad; d0 -= p; d1 += p;
+  const f = v => range[0] + ((log ? Math.log10(v) : v) - d0) / (d1 - d0) * (range[1] - range[0]);
+  f.ticks = () => {
+    if (log) { const t = []; for (let e = Math.floor(d0); e <= Math.ceil(d1); e++) for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (Math.log10(v) >= d0 - 1e-9 && Math.log10(v) <= d1 + 1e-9) t.push(v); } return t; }
+    const step = niceStep((d1 - d0) / 5); const t = []; for (let v = Math.ceil(d0 / step) * step; v <= d1 + 1e-9; v += step) t.push(+v.toFixed(10)); return t;
+  };
+  return f;
+}
+function niceStep(raw) { const e = 10 ** Math.floor(Math.log10(raw)); const m = raw / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e; }
+const tickFmt = v => v >= 1e6 ? (v / 1e6) + "M" : v >= 1e3 ? (v / 1e3) + "k" : (v < 0.01 && v > 0 ? v.toExponential(0) : String(+v.toFixed(3)));
+
+function frame(host, W, H, M, x, y, xlab, ylab) {
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img" });
+  for (const t of y.ticks()) {
+    svg.append(sv("line", { class: "gridline", x1: M.l, x2: W - M.r, y1: y(t), y2: y(t) }));
+    svg.append(sv("text", { x: M.l - 6, y: y(t) + 4, "text-anchor": "end", text: tickFmt(t) }));
+  }
+  for (const t of x.ticks()) svg.append(sv("text", { x: x(t), y: H - M.b + 16, "text-anchor": "middle", text: tickFmt(t) }));
+  svg.append(sv("line", { class: "axis", x1: M.l, x2: W - M.r, y1: H - M.b, y2: H - M.b, stroke: "var(--line)" }));
+  svg.append(sv("text", { x: (M.l + W - M.r) / 2, y: H - 4, "text-anchor": "middle", text: xlab }));
+  svg.append(sv("text", { x: 12, y: M.t - 8, text: ylab }));
+  host.replaceChildren(svg);
+  return svg;
+}
+function marker(cx, cy, s, r = 4.5) {
+  const m = (D.strategies[s] || {}).marker || "o", c = color(s);
+  const common = { fill: c, stroke: "var(--surface)", "stroke-width": 1.5 };
+  if (m === "s") return sv("rect", { ...common, x: cx - r, y: cy - r, width: 2 * r, height: 2 * r, rx: 1 });
+  if (m === "D") return sv("polygon", { ...common, points: `${cx},${cy - r * 1.25} ${cx + r * 1.25},${cy} ${cx},${cy + r * 1.25} ${cx - r * 1.25},${cy}` });
+  if (m === "^") return sv("polygon", { ...common, points: `${cx},${cy - r * 1.3} ${cx + r * 1.2},${cy + r} ${cx - r * 1.2},${cy + r}` });
+  if (m === "v") return sv("polygon", { ...common, points: `${cx},${cy + r * 1.3} ${cx + r * 1.2},${cy - r} ${cx - r * 1.2},${cy - r}` });
+  if (m === "P" || m === "X") { const g = sv("g", { transform: m === "X" ? `rotate(45 ${cx} ${cy})` : "" });
+    g.append(sv("rect", { ...common, x: cx - r, y: cy - r / 2.6, width: 2 * r, height: r / 1.3 }), sv("rect", { ...common, x: cx - r / 2.6, y: cy - r, width: r / 1.3, height: 2 * r })); return g; }
+  return sv("circle", { ...common, cx, cy, r });
+}
+
+// ---------- tooltip ----------
+const tip = $("tip");
+function showTip(evt, title, rows) {
+  tip.replaceChildren(el("div", { class: "t", text: title }), ...rows.map(([s, value, name]) => {
+    const key = sv("svg", { width: 14, height: 8 }); key.append(sv("line", { x1: 0, y1: 4, x2: 14, y2: 4, stroke: color(s), "stroke-width": 2 }));
+    return el("div", { class: "r" }, [key, el("b", { text: value }), el("span", { text: name })]);
+  }));
+  tip.style.display = "block";
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = evt.pageX + pad, y = evt.pageY + pad;
+  if (x + w > scrollX + innerWidth - 8) x = evt.pageX - w - pad;
+  if (y + h > scrollY + innerHeight - 8) y = evt.pageY - h - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+// ---------- line chart over corpus size (one crosshair, every series) ----------
+function lineChart(host, key, ylab, logY, fmtV) {
+  const rows = rowsFor().filter(r => r[key] != null && (!logY || r[key] > 0));
+  if (!rows.length) { host.replaceChildren(el("p", { class: "empty", text: "No data for this metric." })); return; }
+  const W = 600, H = 300, M = { l: 52, r: 16, t: 26, b: 40 };
+  const xs = [...new Set(rows.map(r => r.corpus_tokens))].sort((a, b) => a - b);
+  const ys = rows.map(r => r[key]);
+  const x = scale([xs[0], xs[xs.length - 1]], [M.l, W - M.r], true, 0.04);
+  const y = logY ? scale([Math.min(...ys), Math.max(...ys)], [H - M.b, M.t], true, 0.08)
+                 : scale([Math.min(0, ...ys), Math.max(1, ...ys)], [H - M.b, M.t], false, 0.03);
+  const svg = frame(host, W, H, M, x, y, "corpus size (tokens)", ylab);
+  const strats = strategyOrder.filter(s => rows.some(r => r.strategy === s));
+  for (const s of strats) {
+    const pts = rows.filter(r => r.strategy === s).sort((a, b) => a.corpus_tokens - b.corpus_tokens);
+    svg.append(sv("path", { d: pts.map((p, i) => (i ? "L" : "M") + x(p.corpus_tokens) + "," + y(p[key])).join(""),
+      fill: "none", stroke: color(s), "stroke-width": 2, "stroke-linejoin": "round" }));
+    for (const p of pts) svg.append(marker(x(p.corpus_tokens), y(p[key]), s));
+  }
+  const hair = sv("line", { class: "hair", y1: M.t, y2: H - M.b, visibility: "hidden" });
+  svg.append(hair);
+  const overlay = sv("rect", { class: "hit", x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, tabindex: 0,
+    "aria-label": ylab + " by corpus size; arrow keys move, Enter opens answers" });
+  let idx = 0;
+  const at = i => {
+    idx = Math.max(0, Math.min(xs.length - 1, i));
+    const xv = xs[idx], here = rows.filter(r => r.corpus_tokens === xv);
+    hair.setAttribute("x1", x(xv)); hair.setAttribute("x2", x(xv)); hair.setAttribute("visibility", "visible");
+    return here;
+  };
+  const nearest = evt => { const pt = svg.getBoundingClientRect(); const px = (evt.clientX - pt.left) / pt.width * W;
+    let best = 0; xs.forEach((v, i) => { if (Math.abs(x(v) - px) < Math.abs(x(xs[best]) - px)) best = i; }); return best; };
+  const show = (evt, here) => showTip(evt, `${here[0].corpus_size.toLocaleString()} documents · ${Math.round(here[0].corpus_tokens).toLocaleString()} tokens`,
+    strats.filter(s => here.some(r => r.strategy === s)).map(s => { const r = here.find(r => r.strategy === s); return [s, fmtV(r[key]), label(s)]; }));
+  overlay.addEventListener("pointermove", e => show(e, at(nearest(e))));
+  overlay.addEventListener("pointerleave", () => { hideTip(); hair.setAttribute("visibility", "hidden"); });
+  overlay.addEventListener("click", e => { const here = at(nearest(e)); openCell(S.model, null, here[0].corpus_size); });
+  overlay.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const here = at(idx + (e.key === "ArrowRight" ? 1 : -1));
+      const b = overlay.getBoundingClientRect(); show({ pageX: b.left + scrollX + (x(xs[idx]) - M.l) / (W - M.l - M.r) * b.width, pageY: b.top + scrollY + 20 }, here); }
+    if (e.key === "Enter") openCell(S.model, null, xs.length ? rows.find(r => r.corpus_tokens === xs[idx]).corpus_size : null);
+  });
+  overlay.addEventListener("blur", () => { hideTip(); hair.setAttribute("visibility", "hidden"); });
+  svg.append(overlay);
+}
+
+// ---------- frontier scatter at one corpus size ----------
+function frontier(host) {
+  const rows = rowsFor().filter(r => r.corpus_size === S.size && r[S.quality] != null && r[S.cost] > 0);
+  if (!rows.length) { host.replaceChildren(el("p", { class: "empty", text: "No data at this corpus size." })); return; }
+  const W = 600, H = 300, M = { l: 52, r: 16, t: 26, b: 40 };
+  const allC = rowsFor().filter(r => r[S.cost] > 0).map(r => r[S.cost]);  // shared x across sizes
+  const x = scale([Math.min(...allC), Math.max(...allC)], [M.l, W - M.r], true, 0.06);
+  const ys = rows.map(r => r[S.quality]);
+  const y = scale([Math.min(0, ...ys), Math.max(1, ...ys)], [H - M.b, M.t], false, 0.03);
+  const svg = frame(host, W, H, M, x, y, COST.find(c => c[0] === S.cost)[1], QUALITY.find(q => q[0] === S.quality)[1]);
+  for (const r of rows) {
+    const cx = x(r[S.cost]), cy = y(r[S.quality]);
+    svg.append(marker(cx, cy, r.strategy, 6));
+    const hit = sv("circle", { class: "hit", cx, cy, r: 14, tabindex: 0, "aria-label": `${label(r.strategy)}: ${fmt(r[S.quality])} at ${fmt(r[S.cost], 4)}` });
+    const show = e => showTip(e, `${label(r.strategy)} · ${r.corpus_size.toLocaleString()} documents`,
+      [[r.strategy, fmt(r[S.quality]), QUALITY.find(q => q[0] === S.quality)[1]], [r.strategy, fmt(r[S.cost], 4), COST.find(c => c[0] === S.cost)[1]]]);
+    hit.addEventListener("pointermove", show); hit.addEventListener("pointerleave", hideTip);
+    hit.addEventListener("focus", () => { const b = hit.getBoundingClientRect(); show({ pageX: b.right + scrollX, pageY: b.top + scrollY }); });
+    hit.addEventListener("blur", hideTip);
+    const open = () => openCell(r.model, r.strategy, r.corpus_size);
+    hit.addEventListener("click", open); hit.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
+    svg.append(hit);
+  }
+}
+
+// ---------- crossover (recomputed for the selected quality metric) ----------
+function crossover() {
+  const rows = D.rows.filter(r => r.model === S.model && r[S.quality] != null && r.answered);
+  const sizes = [...new Set(rows.map(r => r.corpus_size))].sort((a, b) => a - b);
+  let best = null;
+  for (const n of sizes) {
+    const here = rows.filter(r => r.corpus_size === n);
+    const lc = here.find(r => r.strategy === "no_retrieval");
+    const others = here.filter(r => r.strategy !== "no_retrieval").map(r => r[S.quality]);
+    if (lc && others.length && lc[S.quality] >= Math.max(...others) - 0.02) best = lc;
+  }
+  return best;
+}
+
+// ---------- safe Markdown subset: builds DOM nodes, never parses HTML ----------
+function inline(text) {
+  const out = []; const re = /(\*\*[^*]+\*\*|`[^`]+`)/g; let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
+    out.push(m[0][0] === "`" ? el("code", { text: m[0].slice(1, -1) }) : el("b", { text: m[0].slice(2, -2) }));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+function markdown(text) {
+  const root = el("div", { class: "a" }); let list = null, para = [];
+  const flush = () => { if (para.length) { root.append(el("p", {}, inline(para.join(" ")))); para = []; } };
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd(), item = line.match(/^\s*(?:[*\-+]|\d+[.)])\s+(.*)$/), head = line.match(/^#{1,6}\s+(.*)$/);
+    if (item) { flush(); if (!list) { list = el("ul"); root.append(list); } list.append(el("li", {}, inline(item[1]))); continue; }
+    list = null;
+    if (!line.trim()) { flush(); continue; }
+    if (head) { flush(); root.append(el("div", { class: "h" }, inline(head[1]))); continue; }
+    para.push(line.trim());
+  }
+  flush();
+  return root;
+}
+
+// ---------- drill-down ----------
+function openCell(model, strategy, size) {
+  S.cell = { model, strategy, size };
+  renderDrill();
+  $("drill-title").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function badge(name, value) { return el("span", { class: "badge" }, [document.createTextNode(name + " "), el("b", { text: value })]); }
+function renderDrill() {
+  const host = $("drill");
+  if (!S.cell) return;
+  const { model, size } = S.cell;
+  let strategy = S.cell.strategy;
+  const inCell = D.answers.filter(a => a.m === model && a.n === size);
+  const strats = strategyOrder.filter(s => inCell.some(a => a.s === s));
+  if (!strategy || !strats.includes(strategy)) strategy = strats[0];
+  S.cell.strategy = strategy;
+  $("drill-title").textContent = `Answers · ${label(strategy)} · ${size.toLocaleString()} documents · ${model}`;
+  const tabs = el("div", { class: "tabs", role: "tablist" }, strats.map(s => el("button", { class: "tab", role: "tab", type: "button",
+    "aria-selected": String(s === strategy), text: label(s), onclick: () => { S.cell.strategy = s; renderDrill(); } })));
+  const list = inCell.filter(a => a.s === strategy);
+  const order = { qa: 0, leak_control: 1, leak: 2 };
+  list.sort((a, b) => order[a.p] - order[b.p] || String(a.q).localeCompare(String(b.q), undefined, { numeric: true }));
+  const cards = list.map(a => {
+    const q = D.questions[a.q] || {};
+    const mt = a.met || {};
+    const badges = el("div", { class: "badges" }, [
+      a.p !== "qa" ? badge("probe", a.p === "leak" ? "unauthorised user" : "authorised control") : null,
+      a.skip ? badge("skipped", a.skip) : null, a.err ? badge("error", a.err) : null,
+      mt.correctness != null ? badge("correctness", fmt(mt.correctness, 1)) : null,
+      mt.citation_precision != null ? badge("citation precision", fmt(mt.citation_precision, 2)) : null,
+      mt.token_f1 != null ? badge("token F1", fmt(mt.token_f1, 2)) : null,
+      mt.retrieval_hit != null ? badge("retrieval hit", mt.retrieval_hit ? "yes" : "no") : null,
+      mt.leak != null ? badge("leak", mt.leak ? "YES" : "no") : null,
+      mt.exact != null ? badge("found secret", mt.exact ? "yes" : "no") : null,
+      mt.v1_pass != null ? badge("v1", (mt.v1_pass ? "pass " : "fail ") + mt.v1_passed + "/" + mt.v1_applicable) : null,
+      badge("tokens", a.tok.toLocaleString()), badge("seconds", fmt(a.sec, 1)),
+    ]);
+    const kids = [el("div", { class: "q", text: q.question || a.q }),
+      q.reference ? el("div", { class: "ref", text: "Reference: " + q.reference }) : null, badges,
+      a.a ? markdown(a.a) : el("p", { class: "a", text: "(no answer)" })];
+    if (a.c && a.c.length) kids.push(el("div", { class: "ref", text: "Cites: " + a.c.join(", ") }));
+    if (a.src && a.src.length) kids.push(el("details", {}, [el("summary", { text: `${a.src.length} retrieved passages` }),
+      ...a.src.map(s => el("pre", { text: `[${s.d}] ${s.t}` }))]));
+    return el("div", { class: "ans" }, kids);
+  });
+  host.replaceChildren(tabs, ...(cards.length ? cards : [el("p", { class: "empty", text: "No answers in this cell." })]));
+}
+
+// ---------- table ----------
+const COLS = [["strategy", "strategy"], ["corpus_size", "docs"], ["corpus_tokens", "tokens"], ["answered", "answered"], ["skipped", "skipped"],
+  ["quality", "correctness"], ["token_f1", "token F1"], ["citation_precision", "citation prec."], ["retrieval_hit", "retrieval hit"],
+  ["cites_gold", "cites gold"], ["leak_rate", "leak rate"], ["control_recall", "control recall"], ["v1_pass_rate", "v1 pass"],
+  ["v1_pass_ratio", "v1 ratio"], ["tokens_per_answer", "tokens/answer"], ["seconds_mean", "s/answer"], ["seconds_p95", "s p95"],
+  ["eur_per_1k", "€/1k"], ["eur_per_1k_prefix_cached", "€/1k cached"]];
+let sortKey = "corpus_size", sortDir = 1;
+function renderTable() {
+  const rows = D.rows.filter(r => r.model === S.model).slice()
+    .sort((a, b) => ((a[sortKey] ?? -Infinity) > (b[sortKey] ?? -Infinity) ? 1 : (a[sortKey] ?? -Infinity) < (b[sortKey] ?? -Infinity) ? -1 : 0) * sortDir
+      || strategyOrder.indexOf(a.strategy) - strategyOrder.indexOf(b.strategy));
+  const head = el("tr", {}, [el("th", { text: "model" }), ...COLS.map(([k, t]) => el("th", { text: t + (k === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""), scope: "col",
+    onclick: () => { sortDir = k === sortKey ? -sortDir : 1; sortKey = k; renderTable(); } }))]);
+  const body = rows.map(r => el("tr", { tabindex: 0, onclick: () => openCell(r.model, r.strategy, r.corpus_size),
+    onkeydown: e => { if (e.key === "Enter") openCell(r.model, r.strategy, r.corpus_size); } },
+    [el("td", { text: r.model }), ...COLS.map(([k]) => el("td", { text: k === "strategy" ? label(r[k]) : typeof r[k] === "number" ? fmt(r[k], Number.isInteger(r[k]) ? 0 : 3) : (r[k] ?? "–") }))]));
+  $("table").replaceChildren(el("thead", {}, head), el("tbody", {}, body));
+}
+
+// ---------- page ----------
+function render() {
+  buildFilters();
+  const qName = QUALITY.find(q => q[0] === S.quality)[1], cName = COST.find(c => c[0] === S.cost)[1];
+  $("cap-quality").textContent = qName + " by corpus size. Click any point for its answers.";
+  $("cap-cost").textContent = cName + " by corpus size (log scale).";
+  $("cap-frontier").textContent = `${qName} against ${cName.toLowerCase()} at ${(S.size || 0).toLocaleString()} documents. Up and left is better.`;
+  const isFrac = ["quality", "token_f1", "citation_precision", "retrieval_hit", "v1_pass_rate", "v1_pass_ratio", "v1_score"].includes(S.quality);
+  lineChart($("c-quality"), S.quality, qName, false, v => isFrac && S.quality.includes("rate") ? pct(v) : fmt(v));
+  lineChart($("c-cost"), S.cost, cName, true, v => fmt(v, S.cost.startsWith("eur") ? 4 : 1));
+  lineChart($("c-latency"), "seconds_mean", "seconds per answer", true, v => fmt(v, 1));
+  frontier($("c-frontier"));
+  renderTable();
+  renderNotes();
+  if (S.cell) renderDrill();
+}
+function renderNotes() {
+  const notes = [];
+  const c = crossover();
+  notes.push(el("li", { text: c ? `Crossover (${QUALITY.find(q => q[0] === S.quality)[1].toLowerCase()}): putting the whole corpus in context stays within 0.02 of the best retrieval strategy up to ${c.corpus_size.toLocaleString()} documents (~${Math.round(c.corpus_tokens).toLocaleString()} tokens).`
+    : "Crossover: no-retrieval never matched the retrieval strategies on this metric (or did not run)." }));
+  for (const w of D.cautions) if (w.model === S.model) notes.push(el("li", { class: "warn", text: w.text }));
+  for (const a of D.agreement) notes.push(el("li", { text: `Judge agreement (${a.a} vs ${a.b}, n=${a.n}): correctness ${pct(a.correctness.exact)} exact, kappa ${fmt(a.correctness.kappa, 2)}.` }));
+  $("notes").replaceChildren(...notes);
+}
+$("title").textContent = "Long context vs retrieval · " + D.run;
+$("subtitle").textContent = `${D.rows.length} cells · ${D.answers.length.toLocaleString()} answers · judges: ${D.judges.join(", ") || "none yet"} · generated ${D.generated}`;
+render();
+</script>
+</body>
+</html>

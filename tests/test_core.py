@@ -159,6 +159,20 @@ def test_cohen_kappa():
     assert cohen_kappa([1, 1, 1], [1, 1, 1]) == 1.0  # no variation: perfect by convention
 
 
+def test_viewer_payload_cannot_close_its_script_tag(tmp_path):
+    from ragplayground.report import report
+
+    run = tmp_path / "r"
+    (run / "m" / "rag").mkdir(parents=True)
+    rec = {"question_id": "q1", "probe": "qa", "model": "m", "strategy": "rag", "corpus_size": 1, "corpus_tokens": 10,
+           "answer": "</script><script>alert(1)</script>", "citations": [], "accessed": [], "n_accessed": 0,
+           "sources": [], "steps": 1, "seconds": 1.0, "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+           "skipped": None, "error": None, "metrics": {"token_f1": 0.5}, "cost": {"eur": 0.0, "eur_prefix_cached": 0.0}}
+    (run / "m" / "rag" / "n00001.jsonl").write_text(json.dumps(rec) + "\n")
+    page = report(run).read_text()
+    assert "</script><script>alert(1)" not in page and page.count("</script>") == 2
+
+
 def test_token_f1():
     assert token_f1("240 euros per night", "240 euros per night.") == 1.0
     assert token_f1("", "x") == 0.0
@@ -241,12 +255,18 @@ def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
     res = agree_with_labels(out, labels, log=lambda *_: None)
     assert res["n"] == 4 and res["correctness"]["exact"] == 0.75
 
-    html = report(out)
-    assert "agreement" in html.read_text().lower() and "Caution" not in html.read_text()
+    def payload(page):
+        text = page.read_text()
+        start = text.index('<script id="data" type="application/json">') + len('<script id="data" type="application/json">')
+        return json.loads(text[start:text.index("</script>", start)])
+
+    data = payload(report(out))
+    assert data["agreement"] and not data["cautions"] and data["questions"]["ci-1"]["reference"]
+    assert {a["s"] for a in data["answers"]} == {"no_retrieval", "rag", "agentic"}
     # judging with the model under test must be flagged
     runner.judge_run(out, runner.ModelSpec(name="ci-model"), log=lambda *_: None, overwrite=True)
-    assert "Caution" in report(out).read_text()
-    assert html.exists() and (out / "summary.csv").exists() and list(out.glob("frontier_*.png"))
+    assert [c["model"] for c in payload(report(out))["cautions"]] == ["ci-model"]
+    assert (out / "report.html").exists() and (out / "summary.csv").exists() and list(out.glob("frontier_*.png"))
 
     baseline = tmp_path / "baseline.json"
     assert gate(str(cfg), str(baseline), "retrieval", update=True, log=lambda *_: None) == 0
