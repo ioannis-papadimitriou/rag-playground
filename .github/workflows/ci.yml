@@ -16,7 +16,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv sync --locked
+      - run: uv sync --locked --extra mcp
       - name: Unit tests
         run: uv run pytest -q
       - name: Retrieval + permission regression gate (deterministic, no model)
