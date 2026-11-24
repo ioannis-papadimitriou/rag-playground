@@ -130,6 +130,14 @@ def test_cited_claims_pairs_sentences_with_their_sources():
     ]
 
 
+def test_cohen_kappa():
+    from ragplayground.agree import cohen_kappa
+
+    assert cohen_kappa([1, 0, 1, 0], [1, 0, 1, 0]) == 1.0
+    assert cohen_kappa([1, 1, 0, 0], [1, 0, 1, 0]) == 0.0
+    assert cohen_kappa([1, 1, 1], [1, 1, 1]) == 1.0  # no variation: perfect by convention
+
+
 def test_token_f1():
     assert token_f1("240 euros per night", "240 euros per night.") == 1.0
     assert token_f1("", "x") == 0.0
@@ -196,7 +204,27 @@ def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
     assert runner.judge_run(out, runner.ModelSpec(name="judge"), log=lambda *_: None, overwrite=True,
                             sizes=[999]) == 0  # size filter: no cell of that size
 
+    lines = [json.loads(x) for f in out.rglob("n*.jsonl") for x in f.read_text().splitlines()]
+    assert all(r["metrics"].get("judge") == "judge" for r in lines if r["probe"] == "qa" and not r["skipped"])
+
+    # agreement: a second (identical) judge agrees perfectly; human labels are matched by key
+    from ragplayground.agree import agree_with_judge, agree_with_labels
+
+    res = agree_with_judge(out, runner.ModelSpec(name="judge2"), sample=10, log=lambda *_: None)
+    assert res["n"] == 10 and res["correctness"]["exact"] == 1.0
+    qa = [r for r in lines if r["probe"] == "qa" and not r["skipped"]][:4]
+    labels = tmp_path / "labels.csv"
+    labels.write_text("model,strategy,corpus_size,question_id,correctness\n" + "".join(
+        f"{r['model']},{r['strategy']},{r['corpus_size']},{r['question_id']},{1.0 if i < 3 else 0.0}\n"
+        for i, r in enumerate(qa)))
+    res = agree_with_labels(out, labels, log=lambda *_: None)
+    assert res["n"] == 4 and res["correctness"]["exact"] == 0.75
+
     html = report(out)
+    assert "agreement" in html.read_text().lower() and "Caution" not in html.read_text()
+    # judging with the model under test must be flagged
+    runner.judge_run(out, runner.ModelSpec(name="ci-model"), log=lambda *_: None, overwrite=True)
+    assert "Caution" in report(out).read_text()
     assert html.exists() and (out / "summary.csv").exists() and list(out.glob("frontier_*.png"))
 
     baseline = tmp_path / "baseline.json"

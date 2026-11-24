@@ -241,12 +241,14 @@ def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: 
         if do_v2 and (overwrite or "correctness" not in m):
             keep_v1 = m.get("v1")
             m = evaluator.score(q, Answer(text=r["answer"], citations=r["citations"], accessed=r["accessed"]))
+            m["judge"] = judge_spec.name
             if keep_v1 is not None:
                 m["v1"] = keep_v1
         if do_v1 and (overwrite or "v1" not in m):
             # v1's ground-truth context is the curated excerpt; fall back to the reference answer
             m["v1"] = v1.score(q.question, q.answer, q.context or q.answer, r["answer"],
                                [s["text"] for s in r.get("sources") or []])
+            m["v1"]["judge"] = judge_spec.name
         return r, m
 
     judged = 0

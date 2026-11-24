@@ -1,4 +1,4 @@
-"""ragplay: run | judge | report | gate | mcp"""
+"""ragplay: run | judge | agree | report | gate | mcp"""
 
 from __future__ import annotations
 
@@ -25,6 +25,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--suite", choices=["v2", "v1", "both"], default="v2",
                    help="v2 metrics, the paper's v1 suite (needs the 'v1' extra), or both")
     p.add_argument("--sizes", default=None, help="only judge these corpus sizes, e.g. 13,30,100,1000")
+
+    p = sub.add_parser("agree", help="judge agreement: a second judge on a sample, or human labels")
+    p.add_argument("run_dir")
+    p.add_argument("--model", help="second judge model id")
+    p.add_argument("--base-url", default=None)
+    p.add_argument("--extra-body", default=None)
+    p.add_argument("--sample", type=int, default=60)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--labels", help="CSV of human labels instead of a second judge")
 
     p = sub.add_parser("report", help="summarise a run directory into summary.csv, charts and report.html")
     p.add_argument("run_dir")
@@ -61,6 +70,21 @@ def main(argv: list[str] | None = None) -> int:
                          extra_body=json.loads(args.extra_body) if args.extra_body else {})
         sizes = [int(x) for x in args.sizes.split(",")] if args.sizes else None
         judge_run(args.run_dir, spec, overwrite=args.overwrite, suite=args.suite, sizes=sizes)
+        return 0
+    if args.cmd == "agree":
+        import json
+
+        from .agree import agree_with_judge, agree_with_labels
+        from .runner import ModelSpec
+
+        if args.labels:
+            agree_with_labels(args.run_dir, args.labels)
+        elif args.model:
+            spec = ModelSpec(name=args.model, base_url=args.base_url,
+                             extra_body=json.loads(args.extra_body) if args.extra_body else {})
+            agree_with_judge(args.run_dir, spec, args.sample, args.seed)
+        else:
+            ap.error("agree needs --model (second judge) or --labels (human labels CSV)")
         return 0
     if args.cmd == "report":
         from .report import report

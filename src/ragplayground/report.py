@@ -49,10 +49,13 @@ def summarise(records: list[dict]) -> list[dict]:
         controls = [r for r in rs if r["probe"] == "leak_control" and not r["skipped"] and not r["error"]]
         m = [r["metrics"] for r in answered]
         v1 = [x["v1"] for x in m if "v1" in x]
+        judges = sorted({x["judge"] for x in m if x.get("judge")} | {x["judge"] for x in v1 if x.get("judge")})
         correctness = _mean([x.get("correctness") for x in m])
         f1 = _mean([x.get("token_f1") for x in m])
         rows.append({
             "model": model, "strategy": strategy, "corpus_size": size,
+            "judges": ",".join(judges),
+            "self_judged": model in judges,
             "corpus_tokens": rs[0]["corpus_tokens"],
             "n_questions": len(qa), "answered": len(answered),
             "skipped": sum(1 for r in qa if r["skipped"]), "errors": sum(1 for r in qa if r["error"]),
@@ -197,7 +200,7 @@ def plot(rows: list[dict], out: Path) -> list[Path]:
 
 # ------------------------------------------------------------------ outputs
 
-COLUMNS = ["model", "strategy", "corpus_size", "corpus_tokens", "answered", "skipped", "errors", "quality",
+COLUMNS = ["model", "strategy", "corpus_size", "judges", "self_judged", "corpus_tokens", "answered", "skipped", "errors", "quality",
            "token_f1", "retrieval_hit", "citation_precision", "cites_gold", "leak_rate", "control_recall",
            "v1_pass_rate", "v1_pass_ratio", "v1_score", "tokens_per_answer", "seconds_mean", "seconds_p95", "eur_per_1k",
            "eur_per_1k_prefix_cached"]
@@ -231,6 +234,17 @@ def report(run_dir: str | Path) -> Path:
             f"no-retrieval stays within 0.02 of the best retrieval strategy up to "
             f"<b>{c['corpus_size']:,} documents (~{c['corpus_tokens']:,} tokens)</b>." if c else
             "no-retrieval never matched the retrieval strategies (or did not run).") + "</li>")
+    self_judged = sorted({r["model"] for r in rows if r["self_judged"]})
+    if self_judged:
+        lines.append("<li><b>Caution:</b> answers from " + ", ".join(html.escape(m) for m in self_judged) +
+                     " were judged by the same model. LLM judges tend to favour their own outputs; compare "
+                     "strategies within a model, and check judge agreement (<code>ragplay agree</code>) before "
+                     "comparing models.</li>")
+    agreement = sorted(run_dir.glob("agreement*.json"))
+    for f in agreement:
+        a = json.loads(f.read_text())
+        lines.append(f"<li>Judge agreement ({html.escape(a['a'])} vs {html.escape(a['b'])}, n={a['n']}): "
+                     f"correctness {a['correctness']['exact']:.0%} exact, kappa {a['correctness']['kappa']:.2f}.</li>")
     head = "".join(f"<th>{html.escape(c)}</th>" for c in COLUMNS)
     body = "".join("<tr>" + "".join(f"<td>{html.escape(_fmt(r[c]))}</td>" for c in COLUMNS) + "</tr>" for r in rows)
     imgs = "".join(f'<figure><img src="{c.name}" alt="{c.stem}"></figure>' for c in charts)
