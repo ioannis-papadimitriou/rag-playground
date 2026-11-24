@@ -12,8 +12,8 @@ qa_docs
 .cache
 sessions/
 uploads/
-reports/qa_reports
-reports/summary_reports
+legacy/reports/qa_reports
+legacy/reports/summary_reports
 queue.sh
 various_test_files
 
