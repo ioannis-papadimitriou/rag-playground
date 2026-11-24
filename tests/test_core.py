@@ -74,6 +74,27 @@ def test_strategies_report_usage_and_access(ci_index, fake):
     assert agentic.steps == 2 and agentic.usage.calls == 2
 
 
+def test_rag_reranker_reorders_candidates(ci_index, fake):
+    class PreferSecurity:  # scores the security policy above everything else
+        def scores(self, query, texts):
+            return [1.0 if "Passwords" in t else 0.0 for t in texts]
+
+    q = "What is the hotel limit per night in Paris?"
+    plain = RAG(fake, ci_index, mode="bm25", k=2).answer(q)
+    ranked = RAG(fake, ci_index, mode="bm25", k=2, reranker=PreferSecurity(), candidates=20).answer(q)
+    assert plain.accessed[0] == "travel_policy"
+    assert ranked.accessed[0] == "security_policy" and len(ranked.sources) == 2
+
+
+def test_strategy_variants_by_kind(ci_index, fake):
+    from ragplayground.strategies import make_strategy
+
+    s = make_strategy("rag_bm25", fake, ci_index, kind="rag", mode="bm25", k=3)
+    assert isinstance(s, RAG) and s.mode == "bm25" and s.reranker is None
+    s = make_strategy("rag_rerank", fake, ci_index, kind="rag", rerank="cross-encoder/x")
+    assert s.reranker.model_name == "cross-encoder/x"
+
+
 def test_no_retrieval_skips_when_corpus_too_large(ci_index, fake):
     a = NoRetrieval(fake, ci_index, max_context_tokens=100).answer("anything")
     assert a.skipped and not fake.calls

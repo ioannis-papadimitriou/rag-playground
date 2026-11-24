@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -108,15 +109,55 @@ class NoRetrieval(Strategy):
         return Answer(text=res.text, accessed=[d.id for d in docs], usage=res.usage, steps=1)
 
 
+class CrossEncoderReranker:
+    """Cross-encoder reranking (sentence-transformers). One model per process, shared by threads."""
+
+    _models: dict[str, object] = {}
+    _lock = threading.Lock()
+
+    def __init__(self, model: str = "BAAI/bge-reranker-base"):
+        self.model_name = model
+
+    def scores(self, query: str, texts: list[str]) -> list[float]:
+        with self._lock:
+            if self.model_name not in self._models:
+                from sentence_transformers import CrossEncoder
+
+                self._models[self.model_name] = CrossEncoder(self.model_name)
+            return [float(s) for s in self._models[self.model_name].predict([(query, t) for t in texts])]
+
+
 class RAG(Strategy):
+    """Classic RAG: top-k chunks by ``mode`` (bm25 / dense / hybrid), optionally reranked.
+
+    ``rerank``: a cross-encoder model name (or True for the default); ``candidates`` chunks are
+    retrieved first and the reranker keeps the best ``k``."""
+
     name = "rag"
 
-    def __init__(self, model, index, mode: str = "hybrid", k: int = 5, **kw):
+    def __init__(self, model, index, mode: str = "hybrid", k: int = 5, rerank: str | bool | None = None,
+                 candidates: int = 20, reranker=None, **kw):
         super().__init__(model, index)
-        self.mode, self.k = mode, k
+        self.mode, self.k, self.candidates = mode, k, candidates
+        if reranker is not None:
+            self.reranker = reranker
+        elif rerank:
+            self.reranker = CrossEncoderReranker(rerank if isinstance(rerank, str) else "BAAI/bge-reranker-base")
+        else:
+            self.reranker = None
+
+    def _retrieve(self, question, scope):
+        if self.reranker is None:
+            return self.index.search(question, k=self.k, scope=scope, mode=self.mode)
+        cands = self.index.search(question, k=max(self.candidates, self.k), scope=scope, mode=self.mode)
+        if not cands:
+            return cands
+        s = self.reranker.scores(question, [c.text for c, _ in cands])
+        order = sorted(range(len(cands)), key=lambda i: -s[i])[: self.k]
+        return [(cands[i][0], s[i]) for i in order]
 
     def _answer(self, question, scope):
-        hits = self.index.search(question, k=self.k, scope=scope, mode=self.mode)
+        hits = self._retrieve(question, scope)
         ctx = "\n\n".join(f'<passage doc_id="{c.doc_id}" chunk="{c.index}">\n{c.text}\n</passage>' for c, _ in hits)
         res = self.model.chat([
             {"role": "system", "content": SYSTEM},

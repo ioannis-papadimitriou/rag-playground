@@ -60,3 +60,7 @@ strategies:
   rag:           {mode: hybrid, k: 5}
   retrieve_read: {mode: hybrid, docs: 3, max_context_tokens: 120000}
   agentic:       {mode: hybrid, k: 5, max_steps: 8, sql: true}
+  # RAG variants (uncomment to add; a later `ragplay run` fills only the new columns):
+  # rag_bm25:      {kind: rag, mode: bm25, k: 5}
+  # rag_dense:     {kind: rag, mode: dense, k: 5}
+  # rag_rerank:    {kind: rag, mode: hybrid, k: 5, rerank: BAAI/bge-reranker-base, candidates: 20}

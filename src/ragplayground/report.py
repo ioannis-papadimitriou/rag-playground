@@ -9,13 +9,17 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
-# Categorical slots 1-4 (validated: CVD-safe on #fcfcfb; two sit below 3:1 contrast, so every
-# chart also carries direct labels, distinct markers and a data table).
+# Categorical slots 1-7 in fixed order (validated: CVD-safe on #fcfcfb; some sit below 3:1 contrast,
+# so every chart also carries a legend, distinct markers and a data table).
 STRATEGY_STYLE = {
     "no_retrieval": ("#2a78d6", "o", "No retrieval"),
     "rag": ("#eb6834", "s", "Classic RAG"),
     "retrieve_read": ("#1baf7a", "D", "Retrieve + read"),
     "agentic": ("#eda100", "^", "Agentic"),
+    # RAG variants take the next validated slots (5-7); other names fall back to grey.
+    "rag_bm25": ("#e87ba4", "v", "RAG (BM25)"),
+    "rag_dense": ("#008300", "P", "RAG (dense)"),
+    "rag_rerank": ("#6250d6", "X", "RAG + reranker"),
 }
 INK, INK2, GRID, SURFACE = "#1a1a19", "#5f5e5a", "#e6e5e0", "#fcfcfb"
 
