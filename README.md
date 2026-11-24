@@ -39,66 +39,58 @@ The custom-agent and ReAct runs answered 310–316 of the 319 questions.
 
 ## v2: long context vs retrieval (in progress)
 
-v2 asks **"when do you still need RAG?"** It runs the same fixed questions over a corpus that grows
-from a handful of documents to 10,000, and compares four strategies on quality, cost, latency and
-safety:
+v2 is an evaluation framework for one question: **when do you still need RAG?** It runs the same
+questions over a corpus that grows from a handful of documents to thousands, and compares strategies
+on quality, cost, latency and permission safety:
 
 | Strategy | What reaches the model |
 |---|---|
 | `no_retrieval` | the whole (permitted) corpus, in long context |
-| `rag` | top-k chunks from BM25, dense or hybrid search |
+| `rag` | top-k chunks from BM25, dense or hybrid search, optionally cross-encoder reranked |
 | `retrieve_read` | whole documents, picked by retrieval, then read in long context |
 | `agentic` | whatever the model fetches with `search`, `grep`, `open_document` and read-only `sql` tools |
 
-Every answer records tokens, seconds and euros (API prices from a dated table, or measured GPU energy
-for local models), with and without provider prefix caching. The report plots quality against cost
-and finds the **crossover**: the largest corpus at which putting everything in context still matches retrieval.
+- **Cost and latency per answer:** tokens, seconds and euros (API prices from a dated table, or measured
+  GPU energy for local models), with and without provider prefix caching. The report finds the
+  **crossover**: the largest corpus at which putting everything in context still matches retrieval.
+- **Permission probes:** restricted canary documents must never reach an unauthorised user through any
+  strategy or tool, and an authorised user must still find them.
+- **Citation accuracy:** each cited sentence is checked against the document it cites.
+- **Two metric suites:** v2's (correctness, citation precision, retrieval metrics) and the paper's,
+  ported exactly (it reproduces every published pass rate), so new runs compare with the paper.
+- **Judge provenance:** every score records its judge; self-judging is flagged, and `ragplay agree`
+  measures agreement with a second judge or with human labels.
+- **Any OpenAI-compatible endpoint:** llama.cpp, vLLM, Ollama, LM Studio, Magnitude, Strata, hosted APIs.
+- **Interactive viewer:** `report.html` is a single self-contained file. Filter, hover, and click any
+  point to read the answers, citations and retrieved passages behind it.
+- **CI gate and MCP:** a regression gate for GitHub Actions; the retrieval tools served over MCP.
 
-Enterprise checks run in the same pass:
-- **Permission filtering:** restricted "canary" documents are injected; asking for their secret as an
-  unauthorised user must never surface it (and an authorised user must find it, so "retrieves nothing"
-  doesn't count as safe).
-- **Citation accuracy:** answers cite `[doc:<id>]`; a judge checks that each cited source supports the answer.
-
-Models are reached through any OpenAI-compatible endpoint (Magnitude, llama.cpp, vLLM, Ollama, hosted APIs).
+**Docs:** [evaluating your own corpus](docs/guide.md) · [metrics reference](docs/metrics.md)
 
 ### Quickstart
 
 ```bash
-uv sync                                    # Python 3.11+
-uv run pytest -q                           # offline tests (fake model)
+uv sync --extra local                      # Python 3.11+
+uv run pytest -q                           # offline tests (scripted fake model)
 uv run ragplay gate ci/config.yaml         # deterministic retrieval + permission gate
 
-# Serve a model: Magnitude (configs default to http://127.0.0.1:10100/inference/v1), or e.g.
-# llama-server -hf <repo>:<quant> --jinja -c 32768 --port 8080, then set base_url in the config
-uv run --extra local ragplay run configs/paper-sweep.yaml --model <model>   # one model server at a time
-uv run ragplay judge runs/paper-sweep --model <judge> --base-url <judge-url>
-uv run ragplay report runs/paper-sweep
+# with a model behind any OpenAI-compatible endpoint (set base_url in the config):
+uv run ragplay run configs/paper-sweep.yaml --model <model>        # one model server at a time
+uv run ragplay judge runs/paper-sweep --model <judge> --base-url <judge-url> [--suite v1|v2|both]
+uv run ragplay report runs/paper-sweep                             # -> runs/paper-sweep/report.html
 ```
 
-Models used so far, all local on one RTX 3090: Qwen3.8 Flash Next IQ3_XXS (Strata, 512K context; also
-the judge), Qwen3.8 27B Q4_K_M (Magnitude) and Ternary Bonsai 2 27B (LM Studio; second judge for
-agreement checks).
-See [`configs/paper-sweep.yaml`](configs/paper-sweep.yaml).
+### The paper sweep
 
-For the corpus-size sweep, first export the paper questions and build the distractor corpus:
+[`configs/paper-sweep.yaml`](configs/paper-sweep.yaml) runs the paper's curated questions over 13 to
+10,000 documents (the 3 source papers, 10 canary documents and arXiv distractors) on local models on one
+RTX 3090: Qwen3.8 Flash Next IQ3_XXS (Strata, 512K context; also the judge), Qwen3.8 27B (Magnitude) and
+Ternary Bonsai 2 27B (LM Studio; second judge). To prepare its data:
 
 ```bash
 python paper/export_hf_dataset.py
 uv run --extra sweep python scripts/build_distractors.py --n 10000
 ```
-
-Results land in `runs/<name>/`: one JSONL per model × strategy × corpus size (resumable), plus
-`summary.csv`, charts and `report.html`.
-
-The retrieval tools can also be served over MCP, bound to one permission scope:
-
-```bash
-uv run --extra mcp ragplay mcp --corpus qa_docs --groups engineering
-```
-
-CI (`.github/workflows/ci.yml`) runs the unit tests, the retrieval/permission gate against
-`ci/baseline.json`, and a generation gate (no-retrieval and RAG) with Qwen2.5-0.5B on llama.cpp.
 
 ## License
 
