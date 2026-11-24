@@ -193,6 +193,8 @@ def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
     qa = [r for r in lines if r["probe"] == "qa" and not r["skipped"]]
     assert qa and all(r["metrics"].get("correctness") == 1.0 for r in qa)
     assert runner.judge_run(out, runner.ModelSpec(name="judge"), log=lambda *_: None) == 0  # idempotent
+    assert runner.judge_run(out, runner.ModelSpec(name="judge"), log=lambda *_: None, overwrite=True,
+                            sizes=[999]) == 0  # size filter: no cell of that size
 
     html = report(out)
     assert html.exists() and (out / "summary.csv").exists() and list(out.glob("frontier_*.png"))

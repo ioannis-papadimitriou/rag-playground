@@ -206,11 +206,12 @@ def run(cfg: Config, log=print, models: list[str] | None = None) -> Path:
 
 
 def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: bool = False,
-              suite: str = "v2") -> int:
+              suite: str = "v2", sizes: list[int] | None = None) -> int:
     """Add LLM-judged metrics to an existing run, in place.
 
     ``suite``: "v2" (correctness, citation precision), "v1" (the paper's metric suite, stored under
-    ``metrics["v1"]``) or "both". One judge for every model, and generation and judging can use the
+    ``metrics["v1"]``) or "both". ``sizes`` limits judging to those corpus sizes (e.g. the v1 suite
+    only needs a few sizes to bridge to the paper). One judge for every model, and generation and judging can use the
     GPU at different times. Do not run it on a cell that a ``run`` is still appending to."""
     run_dir = Path(run_dir)
     raw = yaml.safe_load((run_dir / "config.yaml").read_text())
@@ -250,6 +251,8 @@ def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: 
 
     judged = 0
     for f in sorted(run_dir.rglob("n*.jsonl")):
+        if sizes and int(f.stem[1:]) not in sizes:
+            continue
         recs = [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
         todo = [r for r in recs if needs(r)]
         if not todo:

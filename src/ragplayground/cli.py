@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--overwrite", action="store_true", help="re-judge answers that already have scores")
     p.add_argument("--suite", choices=["v2", "v1", "both"], default="v2",
                    help="v2 metrics, the paper's v1 suite (needs the 'v1' extra), or both")
+    p.add_argument("--sizes", default=None, help="only judge these corpus sizes, e.g. 13,30,100,1000")
 
     p = sub.add_parser("report", help="summarise a run directory into summary.csv, charts and report.html")
     p.add_argument("run_dir")
@@ -58,7 +59,8 @@ def main(argv: list[str] | None = None) -> int:
 
         spec = ModelSpec(name=args.model, base_url=args.base_url, max_tokens=args.max_tokens,
                          extra_body=json.loads(args.extra_body) if args.extra_body else {})
-        judge_run(args.run_dir, spec, overwrite=args.overwrite, suite=args.suite)
+        sizes = [int(x) for x in args.sizes.split(",")] if args.sizes else None
+        judge_run(args.run_dir, spec, overwrite=args.overwrite, suite=args.suite, sizes=sizes)
         return 0
     if args.cmd == "report":
         from .report import report
