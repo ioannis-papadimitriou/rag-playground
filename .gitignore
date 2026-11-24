@@ -1,32 +1,33 @@
-old
-rag_app_env
-helpers.txt
-__pycache__
-logs
-evaluation_results_search
-evaluation_results_summary
-curated_search
-curated_summaries
-data
-qa_docs
-.cache
-sessions/
-uploads/
-legacy/reports/qa_reports
-legacy/reports/summary_reports
-queue.sh
-various_test_files
-
 # Secrets / local config
 .env
 .env.*
 !.env.example
-paper/hf_dataset/
 
 # Python
+__pycache__/
 *.pyc
 .venv/
+.venv-paper/
 .pytest_cache/
+.ruff_cache/
 
-# v2 harness outputs
+# Data and outputs (large or licensed; published separately)
+data/
+qa_docs/
+curated_search/
+curated_summaries/
+evaluation_results_search/
+evaluation_results_summary/
+paper/hf_dataset/
 runs/
+
+# Legacy v1 app runtime folders (created when running legacy/main.py)
+legacy/logs/
+legacy/sessions/
+legacy/uploads/
+legacy/reports/qa_reports/
+legacy/reports/summary_reports/
+uploads/
+logs/
+sessions/
+.cache/

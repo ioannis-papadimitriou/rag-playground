@@ -43,4 +43,4 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 110
 src = ["src"]
-extend-exclude = ["legacy", "paper", "rag_app_env"]
+extend-exclude = ["legacy", "paper"]
