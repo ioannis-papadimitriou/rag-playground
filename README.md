@@ -76,8 +76,9 @@ uv run ragplay judge runs/paper-sweep --model <judge> --base-url <judge-url>
 uv run ragplay report runs/paper-sweep
 ```
 
-Models used so far, all local on one RTX 3090: Qwen3.8 Flash Next IQ3_XXS (Strata, 512K context),
-Qwen3.8 27B Q4_K_M (Magnitude) and Ternary Bonsai 2 27B (LM Studio, also the judge).
+Models used so far, all local on one RTX 3090: Qwen3.8 Flash Next IQ3_XXS (Strata, 512K context; also
+the judge), Qwen3.8 27B Q4_K_M (Magnitude) and Ternary Bonsai 2 27B (LM Studio; second judge for
+agreement checks).
 See [`configs/paper-sweep.yaml`](configs/paper-sweep.yaml).
 
 For the corpus-size sweep, first export the paper questions and build the distractor corpus:

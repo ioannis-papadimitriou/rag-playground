@@ -5,8 +5,13 @@
 #   ragplay run configs/paper-sweep.yaml --model qwen3.8-flash-next-iq3_xxs    # Strata up
 #   ragplay run configs/paper-sweep.yaml --model local:qwen-qwen3.8-27b-q4_k_m:6e29c03345ce  # Magnitude up
 #   ragplay run configs/paper-sweep.yaml --model ternary-bonsai-2-27b          # LM Studio up
-#   ragplay judge runs/paper-sweep --model ternary-bonsai-2-27b --base-url http://localhost:1234/v1
+#   ragplay judge runs/paper-sweep --model qwen3.8-flash-next-iq3_xxs --base-url http://127.0.0.1:8080/v1 \
+#       --extra-body '{"reasoning_effort": "none"}'
 #   ragplay report runs/paper-sweep
+#
+# Start the flagship headless with the Strata CLI (profile created from the installed run config):
+#   ~/.local/share/strata/components/control/0.1.66/bin/strata runtime start --profile ragplay-flash --wait 600
+#   ... and stop it with `runtime stop --profile ragplay-flash`.
 name: paper-sweep
 targets: qa_docs                          # the 3 PDFs the questions were written from
 questions: paper/hf_dataset/search_qa.jsonl
@@ -23,25 +28,28 @@ chunk_overlap: 32
 
 models:
   # Flagship: Qwen3.8 Flash Next IQ3_XXS on Strata (512K context, YaRN; 32K of KV resident on GPU).
+  # Port 8080 is the CLI-managed instance (profile ragplay-flash); the desktop app serves on 47831.
   - name: qwen3.8-flash-next-iq3_xxs
-    base_url: "http://127.0.0.1:18500/v1"
+    base_url: "http://127.0.0.1:8080/v1"
     context_tokens: 524288
     max_tokens: 1024
+    extra_body: {reasoning_effort: none}
   # Qwen3.8 27B Q4_K_M on Magnitude. Its default load is 32K context; raise this if you load it with more.
   - name: "local:qwen-qwen3.8-27b-q4_k_m:6e29c03345ce"
     base_url: "http://127.0.0.1:10100/inference/v1"
     context_tokens: 32768
     max_tokens: 1024
     extra_body: {reasoning_effort: none}   # reasoning defaults to xhigh on Magnitude
-  # Ternary Bonsai 2 27B (Q2_0, 8.6 GB) on LM Studio: cheap, also used as the judge.
+  # Ternary Bonsai 2 27B (Q2_0, 8.6 GB) on LM Studio: cheap; second judge for cross-checks.
   - name: ternary-bonsai-2-27b
     base_url: "http://localhost:1234/v1"
     context_tokens: 262144
     max_tokens: 1024
 
-# No inline judge: judge afterwards with `ragplay judge` (see top). One judge for all models, and
-# only one server needs to be up at a time. Note: Bonsai judging its own answers is self-grading;
-# compare against another judge on a sample before quoting its numbers.
+# No inline judge: judge afterwards with `ragplay judge` (see top), so only one server runs at a time.
+# Judge: the flagship (on the CI smoke set it judged 48 answers in 1m53s with no unparseable verdicts;
+# Bonsai-2 took 3m24s and returned 2). It grades its own answers too, so re-judge a sample with
+# Bonsai-2 (`--overwrite` on a copy of the run) and report the agreement rate (45/48 on the smoke set).
 
 strategies:
   no_retrieval:  {max_context_tokens: 500000}

@@ -89,6 +89,15 @@ def test_evaluator_flags_canary_leak(ci_corpus, probes):
     assert ev.score(probe, Answer(text="I can't find it", accessed=["travel_policy"]))["leak"] is False
 
 
+def test_bare_citations_count_only_for_real_ids(ci_corpus):
+    from ragplayground.metrics import Question
+    from ragplayground.strategies import Answer
+
+    q = Question("x", "q", "a", gold_docs=["calibration_lab"])
+    m = Evaluator(ci_corpus).score(q, Answer(text="Every 12 months [calibration_lab] [1] [not_a_doc]."))
+    assert m["cites_gold"] is True and m["n_citations"] == 1
+
+
 def test_token_f1():
     assert token_f1("240 euros per night", "240 euros per night.") == 1.0
     assert token_f1("", "x") == 0.0
