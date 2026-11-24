@@ -20,7 +20,7 @@ distractors: data/distractors.jsonl
 # fitting the flagship's 512K window at about 60 documents, so the steps are finer up to there.
 sizes: [13, 20, 30, 45, 60, 100, 300, 1000, 3000, 10000]
 seed: 0
-question_limit: 120                        # raise to null for the full set
+question_limit: 60                         # extend later: runs resume and only add missing questions
 canaries: 10                               # permission-leak probes + controls
 concurrency: 2                             # throughput ~1.9x; latency is measured under 2-way load
 prices: configs/prices.yaml
