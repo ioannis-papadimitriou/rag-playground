@@ -98,6 +98,38 @@ def test_bare_citations_count_only_for_real_ids(ci_corpus):
     assert m["cites_gold"] is True and m["n_citations"] == 1
 
 
+def test_support_excerpts_reach_deep_into_unbroken_text(ci_corpus):
+    """PDF text has no blank lines; the excerpt picker must still find a passage far from the start."""
+    from ragplayground.corpus import Corpus, Document
+
+    filler = " ".join(f"word{i}" for i in range(3000))
+    doc = Document("pdf", "pdf", f"{filler} The calibration interval is 12 months for multimeters. {filler}")
+    seen = []
+
+    class Judge:
+        def chat(self, messages, tools=None, static_prefix_tokens=0):
+            seen.append(messages[0]["content"])
+            from ragplayground.llm import ChatResult, Usage
+            return ChatResult('{"supported": true}', Usage())
+
+    assert Evaluator(Corpus([doc]), Judge())._support("Multimeters: 12 months calibration interval", "pdf")
+    assert "calibration interval is 12 months" in seen[0]
+
+
+def test_cited_claims_pairs_sentences_with_their_sources():
+    from ragplayground.metrics import cited_claims
+
+    text = ("Hotels cost up to 240 euros in Paris [doc:travel_policy]. Passwords need 14 characters "
+            "[security_policy].\n* Meals are 55 euros [doc:travel_policy] [doc:ghost]. Unrelated [1].")
+    pairs = cited_claims(text, {"travel_policy", "security_policy"})
+    assert pairs == [
+        ("Hotels cost up to 240 euros in Paris.", "travel_policy"),
+        ("Passwords need 14 characters.", "security_policy"),
+        ("Meals are 55 euros.", "travel_policy"),
+        ("Meals are 55 euros.", "ghost"),
+    ]
+
+
 def test_token_f1():
     assert token_f1("240 euros per night", "240 euros per night.") == 1.0
     assert token_f1("", "x") == 0.0
