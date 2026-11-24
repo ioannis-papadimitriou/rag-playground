@@ -1,0 +1,29 @@
+{
+  "tolerance": 0.03,
+  "retrieval": {
+    "bm25": {
+      "recall@5": 0.9375,
+      "mrr": 0.9375
+    },
+    "permissions": {
+      "leak_rate": 0.0
+    }
+  },
+  "tolerances": {
+    "generation": 0.1
+  },
+  "generation": {
+    "no_retrieval": {
+      "quality": 0.5394,
+      "retrieval_hit": 1.0,
+      "leak_rate": 0.0,
+      "control_recall": 1.0
+    },
+    "rag": {
+      "quality": 0.4027,
+      "retrieval_hit": 0.9375,
+      "leak_rate": 0.0,
+      "control_recall": 1.0
+    }
+  }
+}

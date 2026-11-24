@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-retrieval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Unit tests
+        run: uv run pytest -q
+      - name: Retrieval + permission regression gate (deterministic, no model)
+        run: uv run ragplay gate ci/config.yaml --which retrieval --baseline ci/baseline.json
+
+  generation-gate:
+    runs-on: ubuntu-latest
+    needs: tests-and-retrieval-gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/llama.cpp
+          key: llama-cpp-qwen2.5-0.5b-q4km
+      - name: Start llama.cpp server (CPU, Qwen2.5-0.5B Q4_K_M)
+        run: |
+          mkdir -p ~/.cache/llama.cpp
+          docker run -d --name llm -p 8080:8080 -v ~/.cache/llama.cpp:/root/.cache/llama.cpp \
+            ghcr.io/ggml-org/llama.cpp:server \
+            -hf Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M --jinja -c 16384 -np 2 --seed 0 \
+            --host 0.0.0.0 --port 8080
+          for i in $(seq 1 120); do
+            curl -sf localhost:8080/health && exit 0
+            sleep 5
+          done
+          docker logs llm; exit 1
+      - name: Generation gate (small model; tolerances in ci/baseline.json)
+        run: uv run ragplay gate ci/config.yaml --which generation --baseline ci/baseline.json
+      - name: Report
+        if: always()
+        run: uv run ragplay report runs/ci || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-eval-report
+          path: runs/ci

@@ -1,0 +1,16 @@
+{"id": "ci-1", "question": "What is the hotel limit per night in Paris?", "answer": "240 euros per night.", "gold_docs": ["travel_policy"]}
+{"id": "ci-2", "question": "How long do employees have to submit expense receipts?", "answer": "Within 30 days of returning; claims later than 90 days are rejected.", "gold_docs": ["travel_policy"]}
+{"id": "ci-3", "question": "When do new engineers get access to the production firmware repository?", "answer": "After the second week, once the secure-coding course has been passed.", "gold_docs": ["onboarding"]}
+{"id": "ci-4", "question": "How long is the onboarding buddy assigned?", "answer": "For the first eight weeks.", "gold_docs": ["onboarding"]}
+{"id": "ci-5", "question": "What temperature is the calibration lab kept at?", "answer": "20 degrees Celsius plus or minus 0.5 degrees.", "gold_docs": ["calibration_lab"]}
+{"id": "ci-6", "question": "How often are reference multimeters recalibrated?", "answer": "Every 12 months, by an accredited external laboratory.", "gold_docs": ["calibration_lab"]}
+{"id": "ci-7", "question": "How long does the firmware field trial run?", "answer": "At least 21 days on 50 devices at three customer sites.", "gold_docs": ["firmware_release"]}
+{"id": "ci-8", "question": "Who must sign off a firmware release candidate?", "answer": "The firmware lead and the quality manager.", "gold_docs": ["firmware_release"]}
+{"id": "ci-9", "question": "What is the battery life of the T400 logger?", "answer": "About 18 months at a five-minute logging interval.", "gold_docs": ["product_t400"]}
+{"id": "ci-10", "question": "What is the measuring range of the T400?", "answer": "Minus 80 to plus 60 degrees Celsius.", "gold_docs": ["product_t400"]}
+{"id": "ci-11", "question": "What output signal does the P20 transmitter provide?", "answer": "A 4 to 20 milliampere signal with HART support.", "gold_docs": ["product_p20"]}
+{"id": "ci-12", "question": "What material are the wetted parts of the P20 made of?", "answer": "316L stainless steel.", "gold_docs": ["product_p20"]}
+{"id": "ci-13", "question": "What is the minimum password length?", "answer": "14 characters.", "gold_docs": ["security_policy"]}
+{"id": "ci-14", "question": "How quickly must security incidents be reported?", "answer": "Within one hour of discovery, through the incident hotline.", "gold_docs": ["security_policy"]}
+{"id": "ci-15", "question": "What is the first response time for a priority 1 incident?", "answer": "Within one hour.", "gold_docs": ["support_sla"]}
+{"id": "ci-16", "question": "How long do warranty repairs take?", "answer": "Within ten business days of the device arriving at the service centre.", "gold_docs": ["support_sla"]}

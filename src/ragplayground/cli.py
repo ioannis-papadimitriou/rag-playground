@@ -1,0 +1,84 @@
+"""ragplay: run | judge | report | gate | mcp"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="ragplay", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("run", help="run an experiment config")
+    p.add_argument("config")
+    p.add_argument("--report", action="store_true", help="build the report afterwards")
+    p.add_argument("--model", action="append", help="only run this model (repeatable)")
+
+    p = sub.add_parser("judge", help="add LLM-judged metrics to a finished run")
+    p.add_argument("run_dir")
+    p.add_argument("--model", required=True, help="judge model id")
+    p.add_argument("--base-url", default=None)
+    p.add_argument("--max-tokens", type=int, default=512)
+    p.add_argument("--extra-body", default=None, help='JSON, e.g. \'{"reasoning_effort": "none"}\'')
+    p.add_argument("--overwrite", action="store_true", help="re-judge answers that already have scores")
+
+    p = sub.add_parser("report", help="summarise a run directory into summary.csv, charts and report.html")
+    p.add_argument("run_dir")
+
+    p = sub.add_parser("gate", help="CI regression gate")
+    p.add_argument("config")
+    p.add_argument("--baseline", default="ci/baseline.json")
+    p.add_argument("--which", choices=["retrieval", "generation", "all"], default="retrieval")
+    p.add_argument("--update", action="store_true", help="write current scores as the new baseline")
+
+    p = sub.add_parser("mcp", help="serve the retrieval tools over MCP (stdio)")
+    p.add_argument("--corpus", required=True, help="directory of .pdf/.txt/.md or a .jsonl file")
+    p.add_argument("--groups", default=None, help="comma-separated groups this server may read")
+    p.add_argument("--embedder", default=None, help="local:<model> for dense search (default: BM25 only)")
+    p.add_argument("--no-sql", action="store_true")
+
+    args = ap.parse_args(argv)
+
+    if args.cmd == "run":
+        from .runner import Config, run
+
+        out = run(Config.load(args.config), models=args.model)
+        if args.report:
+            from .report import report
+
+            print(report(out))
+        return 0
+    if args.cmd == "judge":
+        import json
+
+        from .runner import ModelSpec, judge_run
+
+        spec = ModelSpec(name=args.model, base_url=args.base_url, max_tokens=args.max_tokens,
+                         extra_body=json.loads(args.extra_body) if args.extra_body else {})
+        judge_run(args.run_dir, spec, overwrite=args.overwrite)
+        return 0
+    if args.cmd == "report":
+        from .report import report
+
+        print(report(args.run_dir))
+        return 0
+    if args.cmd == "gate":
+        from .gate import gate
+
+        return gate(args.config, args.baseline, args.which, args.update)
+    if args.cmd == "mcp":
+        from .mcp_server import serve
+
+        emb = None
+        if args.embedder:
+            from .llm import LocalEmbedder
+
+            emb = LocalEmbedder(args.embedder.split(":", 1)[1])
+        serve(args.corpus, args.groups.split(",") if args.groups else None, emb, sql=not args.no_sql)
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

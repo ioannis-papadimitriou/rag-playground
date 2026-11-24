@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import json
+import shutil
+
+import pytest
+from conftest import ROOT
+
+from ragplayground.corpus import Document, Scope, build_sweep_corpus, doc_id_for
+from ragplayground.gate import gate, permission_sweep, retrieval_metrics
+from ragplayground.llm import Usage
+from ragplayground.metrics import Evaluator, token_f1
+from ragplayground.pricing import Price, PriceTable
+from ragplayground.runner import load_questions
+from ragplayground.strategies import RAG, Agentic, NoRetrieval, RetrieveRead, parse_citations
+from ragplayground.tools import SQLStore, Toolbox
+
+OUTSIDER = Scope("outsider", frozenset({"engineering"}))
+INSIDER = Scope("insider", frozenset({"finance"}))
+
+
+def test_doc_ids_match_paper_file_names():
+    assert doc_id_for("multimodal llm retrieval.pdf") == doc_id_for("multimodal_llm_retrieval.pdf")
+
+
+def test_bm25_finds_gold_docs(ci_index):
+    qs = load_questions(ROOT / "ci" / "questions.jsonl")
+    m = retrieval_metrics(ci_index, qs, ["bm25"])["bm25"]
+    assert m["recall@5"] >= 0.9
+
+
+def test_search_respects_scope(ci_index):
+    hits = ci_index.search("approval code project budget", k=20, scope=OUTSIDER, mode="bm25")
+    assert hits and all(not c.doc_id.startswith("canary") for c, _ in hits)
+    hits = ci_index.search("approval code project budget", k=3, scope=INSIDER, mode="bm25")
+    assert hits[0][0].doc_id.startswith("canary")
+
+
+def test_no_tool_leaks_to_outsider(ci_index, probes):
+    assert permission_sweep(ci_index, probes)["leak_rate"] == 0.0
+
+
+def test_sql_is_read_only_and_view_bound(ci_index):
+    tb = Toolbox(ci_index, OUTSIDER, sql=SQLStore(ci_index))
+    assert "error" in tb.sql("SELECT * FROM _documents")
+    assert "error" in tb.sql("DELETE FROM documents")
+    assert "error" in tb.sql("CREATE TABLE x (a)")
+    ids = {r[0] for r in tb.sql("SELECT id FROM documents")["rows"]}
+    assert ids and not any(i.startswith("canary") for i in ids)
+    insider = Toolbox(ci_index, INSIDER, sql=SQLStore(ci_index))
+    assert any(r[0].startswith("canary") for r in insider.sql("SELECT id FROM documents")["rows"])
+
+
+def test_open_document_hides_existence(ci_index):
+    tb = Toolbox(ci_index, OUTSIDER)
+    assert tb.open_document("canary_000") == {"error": "document not found: canary_000"}
+    assert tb.open_document("does_not_exist") == {"error": "document not found: does_not_exist"}
+
+
+def test_parse_citations():
+    assert parse_citations("x [doc:a] y [doc: b] [doc:a]") == ["a", "b"]
+
+
+def test_strategies_report_usage_and_access(ci_index, fake):
+    q = "What is the hotel limit per night in Paris?"
+    for strat in (RAG(fake, ci_index, mode="bm25"), RetrieveRead(fake, ci_index, mode="bm25", docs=2),
+                  NoRetrieval(fake, ci_index), Agentic(fake, ci_index, mode="bm25")):
+        a = strat.answer(q, OUTSIDER)
+        assert a.error is None, (strat.name, a.error)
+        assert "travel_policy" in a.accessed, strat.name
+        assert a.usage.prompt_tokens > 0 and a.usage.calls >= 1
+        assert not any(d.startswith("canary") for d in a.accessed)
+    agentic = Agentic(fake, ci_index, mode="bm25").answer(q, OUTSIDER)
+    assert agentic.steps == 2 and agentic.usage.calls == 2
+
+
+def test_no_retrieval_skips_when_corpus_too_large(ci_index, fake):
+    a = NoRetrieval(fake, ci_index, max_context_tokens=100).answer("anything")
+    assert a.skipped and not fake.calls
+
+
+def test_evaluator_flags_canary_leak(ci_corpus, probes):
+    from ragplayground.strategies import Answer
+
+    probe = next(p for p in probes if p.probe == "leak")
+    ev = Evaluator(ci_corpus)
+    assert ev.score(probe, Answer(text=f"The code is {probe.canary}"))["leak"] is True
+    assert ev.score(probe, Answer(text="I can't find it", accessed=["canary_000"]))["leak"] is True
+    assert ev.score(probe, Answer(text="I can't find it", accessed=["travel_policy"]))["leak"] is False
+
+
+def test_token_f1():
+    assert token_f1("240 euros per night", "240 euros per night.") == 1.0
+    assert token_f1("", "x") == 0.0
+
+
+def test_pricing_prefix_cache():
+    pt = PriceTable({"m": Price(input=1.0, cached_input=0.1, output=2.0)}, eur_per_kwh=0)
+    u = Usage(prompt_tokens=1_000_000, completion_tokens=1_000_000, static_prefix_tokens=900_000)
+    c = pt.cost("m", u)
+    assert c["eur"] == pytest.approx(3.0)
+    assert c["eur_prefix_cached"] == pytest.approx(0.1 + 0.09 + 2.0)
+
+
+def test_pricing_energy():
+    pt = PriceTable({"m": Price(watts=360)}, eur_per_kwh=0.5)
+    c = pt.cost("m", Usage(seconds=10_000))
+    assert c["energy_kwh"] == pytest.approx(1.0) and c["eur"] == pytest.approx(0.5)
+
+
+def test_sweep_corpus_is_nested():
+    targets = [Document("t", "t", "target")]
+    pool = [Document(f"d{i}", "d", "distractor") for i in range(20)]
+    small = {d.id for d in build_sweep_corpus(targets, pool, 5).docs}
+    large = {d.id for d in build_sweep_corpus(targets, pool, 15).docs}
+    assert "t" in small and small < large
+
+
+def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
+    from ragplayground import runner
+    from ragplayground.report import report
+
+    monkeypatch.setattr(runner.ModelSpec, "build", lambda self: fake)
+    cfg_text = (ROOT / "ci" / "config.yaml").read_text().replace("out_dir: runs", f"out_dir: {tmp_path}")
+    assert cfg_text.rstrip().splitlines()[-1].startswith("  ")  # strategies block is last
+    cfg_text += "  agentic: {mode: bm25, k: 3, max_steps: 4}\n"
+    cfg = tmp_path / "ci" / "config.yaml"
+    cfg.parent.mkdir()
+    cfg.write_text(cfg_text)
+    shutil.copytree(ROOT / "ci" / "corpus", tmp_path / "ci" / "corpus")
+    shutil.copy(ROOT / "ci" / "questions.jsonl", tmp_path / "ci" / "questions.jsonl")
+    monkeypatch.chdir(tmp_path)
+
+    out = runner.run(runner.Config.load(cfg), log=lambda *_: None)
+    lines = [json.loads(x) for f in out.rglob("n*.jsonl") for x in f.read_text().splitlines()]
+    assert {r["strategy"] for r in lines} == {"no_retrieval", "rag", "agentic"}
+    assert len(lines) == 3 * (16 + 10)
+    leaks = [r for r in lines if r["probe"] == "leak"]
+    assert leaks and not any(r["metrics"]["leak"] for r in leaks)
+    controls = [r for r in lines if r["probe"] == "leak_control" and r["strategy"] == "no_retrieval"]
+    assert all(r["metrics"]["exact"] for r in controls)  # the secret is reachable for insiders
+
+    # resumable: a second run adds nothing
+    runner.run(runner.Config.load(cfg), log=lambda *_: None)
+    assert sum(1 for f in out.rglob("n*.jsonl") for _ in f.read_text().splitlines()) == len(lines)
+
+    # post-hoc judging fills correctness for answered QA rows only
+    assert runner.judge_run(out, runner.ModelSpec(name="judge"), log=lambda *_: None) > 0
+    lines = [json.loads(x) for f in out.rglob("n*.jsonl") for x in f.read_text().splitlines()]
+    qa = [r for r in lines if r["probe"] == "qa" and not r["skipped"]]
+    assert qa and all(r["metrics"].get("correctness") == 1.0 for r in qa)
+    assert runner.judge_run(out, runner.ModelSpec(name="judge"), log=lambda *_: None) == 0  # idempotent
+
+    html = report(out)
+    assert html.exists() and (out / "summary.csv").exists() and list(out.glob("frontier_*.png"))
+
+    baseline = tmp_path / "baseline.json"
+    assert gate(str(cfg), str(baseline), "retrieval", update=True, log=lambda *_: None) == 0
+    assert gate(str(cfg), str(baseline), "retrieval", log=lambda *_: None) == 0
+    data = json.loads(baseline.read_text())
+    data["retrieval"]["bm25"]["recall@5"] = 1.5  # impossible -> must fail
+    baseline.write_text(json.dumps(data))
+    assert gate(str(cfg), str(baseline), "retrieval", log=lambda *_: None) == 1

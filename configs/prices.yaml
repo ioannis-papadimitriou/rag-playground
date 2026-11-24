@@ -1,0 +1,13 @@
+# Turns usage into euros. All models here run locally, so cost is energy:
+# measured GPU power (nvidia-smi) while answering, times the electricity price.
+# `watts` is only a fallback for machines without nvidia-smi.
+# Hosted API models would add {input, cached_input, output} in EUR per 1M tokens.
+as_of: "2026-11-24"
+source: "measured GPU energy (RTX 3090)"
+eur_per_kwh: 0.25          # set to your tariff
+
+models:
+  qwen3.8-flash-next-iq3_xxs: {watts: 350}
+  "local:qwen-qwen3.8-27b-q4_k_m:6e29c03345ce": {watts: 350}
+  ternary-bonsai-2-27b: {watts: 350}
+  ci-model: {}

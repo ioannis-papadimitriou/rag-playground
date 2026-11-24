@@ -22,3 +22,11 @@ various_test_files
 .env.*
 !.env.example
 paper/hf_dataset/
+
+# Python
+*.pyc
+.venv/
+.pytest_cache/
+
+# v2 harness outputs
+runs/

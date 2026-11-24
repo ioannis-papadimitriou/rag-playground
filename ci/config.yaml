@@ -1,0 +1,18 @@
+# Small, fast evaluation used by the CI regression gate (.github/workflows/ci.yml).
+name: ci
+targets: ci/corpus
+questions: ci/questions.jsonl
+canaries: 5
+embedder: {kind: none}        # BM25 only in CI: no model downloads, fully deterministic
+chunk_size: 128
+chunk_overlap: 16
+concurrency: 2
+out_dir: runs
+models:
+  # llama.cpp server started by the workflow; any OpenAI-compatible endpoint works locally.
+  - {name: ci-model, base_url: "http://localhost:8080/v1", max_tokens: 256, local: false}
+strategies:
+  no_retrieval: {max_context_tokens: 6000}
+  rag: {mode: bm25, k: 3}
+  # agentic is left out: a 0.5B model cannot drive tools, so its scores would be noise. Tool-level
+  # permission checks run in the deterministic retrieval gate and the unit tests instead.

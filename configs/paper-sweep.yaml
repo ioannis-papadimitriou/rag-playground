@@ -1,0 +1,50 @@
+# Long context vs retrieval on the paper's curated questions.
+# Questions stay fixed; the corpus grows with arXiv distractors (scripts/build_distractors.py).
+#
+# One GPU, one server: run each model on its own, then judge, then report:
+#   ragplay run configs/paper-sweep.yaml --model qwen3.8-flash-next-iq3_xxs    # Strata up
+#   ragplay run configs/paper-sweep.yaml --model local:qwen-qwen3.8-27b-q4_k_m:6e29c03345ce  # Magnitude up
+#   ragplay run configs/paper-sweep.yaml --model ternary-bonsai-2-27b          # LM Studio up
+#   ragplay judge runs/paper-sweep --model ternary-bonsai-2-27b --base-url http://localhost:1234/v1
+#   ragplay report runs/paper-sweep
+name: paper-sweep
+targets: qa_docs                          # the 3 PDFs the questions were written from
+questions: paper/hf_dataset/search_qa.jsonl
+distractors: data/distractors.jsonl
+sizes: [3, 10, 30, 100, 300, 1000, 3000, 10000]
+seed: 0
+question_limit: 120                        # raise to null for the full set
+canaries: 10                               # permission-leak probes + controls
+concurrency: 2
+prices: configs/prices.yaml
+embedder: {kind: local, model: BAAI/bge-small-en-v1.5}
+chunk_size: 256
+chunk_overlap: 32
+
+models:
+  # Flagship: Qwen3.8 Flash Next IQ3_XXS on Strata (512K context, YaRN; 32K of KV resident on GPU).
+  - name: qwen3.8-flash-next-iq3_xxs
+    base_url: "http://127.0.0.1:18500/v1"
+    context_tokens: 524288
+    max_tokens: 1024
+  # Qwen3.8 27B Q4_K_M on Magnitude. Its default load is 32K context; raise this if you load it with more.
+  - name: "local:qwen-qwen3.8-27b-q4_k_m:6e29c03345ce"
+    base_url: "http://127.0.0.1:10100/inference/v1"
+    context_tokens: 32768
+    max_tokens: 1024
+    extra_body: {reasoning_effort: none}   # reasoning defaults to xhigh on Magnitude
+  # Ternary Bonsai 2 27B (Q2_0, 8.6 GB) on LM Studio: cheap, also used as the judge.
+  - name: ternary-bonsai-2-27b
+    base_url: "http://localhost:1234/v1"
+    context_tokens: 262144
+    max_tokens: 1024
+
+# No inline judge: judge afterwards with `ragplay judge` (see top). One judge for all models, and
+# only one server needs to be up at a time. Note: Bonsai judging its own answers is self-grading;
+# compare against another judge on a sample before quoting its numbers.
+
+strategies:
+  no_retrieval:  {max_context_tokens: 500000}
+  rag:           {mode: hybrid, k: 5}
+  retrieve_read: {mode: hybrid, docs: 3, max_context_tokens: 120000}
+  agentic:       {mode: hybrid, k: 5, max_steps: 8, sql: true}
