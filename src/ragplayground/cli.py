@@ -22,6 +22,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-tokens", type=int, default=512)
     p.add_argument("--extra-body", default=None, help='JSON, e.g. \'{"reasoning_effort": "none"}\'')
     p.add_argument("--overwrite", action="store_true", help="re-judge answers that already have scores")
+    p.add_argument("--suite", choices=["v2", "v1", "both"], default="v2",
+                   help="v2 metrics, the paper's v1 suite (needs the 'v1' extra), or both")
 
     p = sub.add_parser("report", help="summarise a run directory into summary.csv, charts and report.html")
     p.add_argument("run_dir")
@@ -56,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
 
         spec = ModelSpec(name=args.model, base_url=args.base_url, max_tokens=args.max_tokens,
                          extra_body=json.loads(args.extra_body) if args.extra_body else {})
-        judge_run(args.run_dir, spec, overwrite=args.overwrite)
+        judge_run(args.run_dir, spec, overwrite=args.overwrite, suite=args.suite)
         return 0
     if args.cmd == "report":
         from .report import report

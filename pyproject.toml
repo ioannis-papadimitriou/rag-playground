@@ -19,6 +19,8 @@ dependencies = [
 local = ["sentence-transformers>=3.0"]
 # Expose the retrieval tools as an MCP server
 mcp = ["mcp>=1.2"]
+# The paper's (v1) metric suite: ragplay judge --suite v1
+v1 = ["spacy>=3.7", "sentence-transformers>=3.0"]
 # Build the arXiv distractor corpus for the corpus-size sweep
 sweep = ["pyarrow>=15"]
 

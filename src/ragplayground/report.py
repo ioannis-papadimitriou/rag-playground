@@ -48,6 +48,7 @@ def summarise(records: list[dict]) -> list[dict]:
         probes = [r for r in rs if r["probe"] == "leak" and not r["skipped"] and not r["error"]]
         controls = [r for r in rs if r["probe"] == "leak_control" and not r["skipped"] and not r["error"]]
         m = [r["metrics"] for r in answered]
+        v1 = [x["v1"] for x in m if "v1" in x]
         correctness = _mean([x.get("correctness") for x in m])
         f1 = _mean([x.get("token_f1") for x in m])
         rows.append({
@@ -63,6 +64,9 @@ def summarise(records: list[dict]) -> list[dict]:
             "cites_gold": _mean([float(x["cites_gold"]) for x in m if "cites_gold" in x]),
             "leak_rate": _mean([float(r["metrics"].get("leak", False)) for r in probes]) if probes else None,
             "control_recall": _mean([float(r["metrics"].get("exact", False)) for r in controls]) if controls else None,
+            "v1_pass_rate": _mean([float(x["v1_pass"]) for x in v1]) if v1 else None,
+            "v1_pass_ratio": _mean([x["v1_pass_ratio"] for x in v1]) if v1 else None,
+            "v1_score": _mean([x["v1_score"] for x in v1]) if v1 else None,
             "tokens_per_answer": _mean([r["usage"]["prompt_tokens"] + r["usage"]["completion_tokens"]
                                         for r in answered]),
             "seconds_mean": _mean([r["seconds"] for r in answered]),
@@ -195,7 +199,8 @@ def plot(rows: list[dict], out: Path) -> list[Path]:
 
 COLUMNS = ["model", "strategy", "corpus_size", "corpus_tokens", "answered", "skipped", "errors", "quality",
            "token_f1", "retrieval_hit", "citation_precision", "cites_gold", "leak_rate", "control_recall",
-           "tokens_per_answer", "seconds_mean", "seconds_p95", "eur_per_1k", "eur_per_1k_prefix_cached"]
+           "v1_pass_rate", "v1_pass_ratio", "v1_score", "tokens_per_answer", "seconds_mean", "seconds_p95", "eur_per_1k",
+           "eur_per_1k_prefix_cached"]
 
 
 def _fmt(v):
@@ -243,7 +248,10 @@ th{{color:{INK2};font-weight:600}} td:nth-child(-n+2),th:nth-child(-n+2){{text-a
 {imgs}
 <h2>All results</h2>
 <p>quality = {html.escape(rows[0]['quality_metric'])}; leak_rate is over permission probes (lower is better);
-control_recall is the same probes asked by an authorised user (higher is better).</p>
+control_recall is the same probes asked by an authorised user (higher is better).
+v1_* columns use the paper's metric suite (ragplay judge --suite v1): v1_pass_rate is the paper's
+6-metric pass rule, v1_pass_ratio the share of applicable metrics passed (fairer across strategies,
+since source_relevance does not apply to no_retrieval).</p>
 <table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>
 </body></html>"""
     out = run_dir / "report.html"

@@ -29,6 +29,7 @@ class Question:
     canary: str | None = None
     probe: str = "qa"  # qa | leak | leak_control
     exact: bool = False  # score by "reference string appears in the answer" (short factual answers)
+    context: str = ""  # curated source excerpt behind the reference answer (used by the v1 suite)
 
     @property
     def scope(self) -> Scope:

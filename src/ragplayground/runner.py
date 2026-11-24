@@ -88,7 +88,8 @@ def load_questions(path: str | Path, limit: int | None = None) -> list[Question]
         r = json.loads(line)
         gold = r.get("gold_docs") or ([doc_id_for(r["source_file"])] if r.get("source_file") else [])
         qs.append(Question(id=str(r["id"]), question=r["question"], answer=r.get("answer", ""), gold_docs=gold,
-                           user=r.get("user", "anonymous"), groups=r.get("groups")))
+                           user=r.get("user", "anonymous"), groups=r.get("groups"),
+                           context=r.get("context", "")))
     return qs[:limit] if limit else qs
 
 
@@ -204,10 +205,13 @@ def run(cfg: Config, log=print, models: list[str] | None = None) -> Path:
     return out
 
 
-def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: bool = False) -> int:
-    """Add LLM-judged metrics (correctness, citation_precision) to an existing run, in place.
+def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: bool = False,
+              suite: str = "v2") -> int:
+    """Add LLM-judged metrics to an existing run, in place.
 
-    Uses one judge for every model, and lets generation and judging use the GPU at different times."""
+    ``suite``: "v2" (correctness, citation precision), "v1" (the paper's metric suite, stored under
+    ``metrics["v1"]``) or "both". One judge for every model, and generation and judging can use the
+    GPU at different times. Do not run it on a cell that a ``run`` is still appending to."""
     run_dir = Path(run_dir)
     raw = yaml.safe_load((run_dir / "config.yaml").read_text())
     raw["models"] = [ModelSpec(**m) for m in raw["models"]]
@@ -215,23 +219,42 @@ def judge_run(run_dir: str | Path, judge_spec: ModelSpec, log=print, overwrite: 
     cfg = Config(**raw)
     questions, fixed, distractors = load_corpus_parts(cfg)
     by_id = {q.id: q for q in questions}
-    corpus = Corpus(fixed + distractors)
-    evaluator = Evaluator(corpus, judge_spec.build())
+    judge = judge_spec.build()
+    do_v2, do_v1 = suite in ("v2", "both"), suite in ("v1", "both")
+    evaluator = Evaluator(Corpus(fixed + distractors), judge) if do_v2 else None
+    v1 = None
+    if do_v1:
+        from .metrics_v1 import V1Evaluator
+
+        v1 = V1Evaluator(judge)
     from .strategies import Answer
+
+    def needs(r) -> bool:
+        if r["probe"] != "qa" or r["skipped"] or r["error"]:
+            return False
+        return overwrite or (do_v2 and "correctness" not in r["metrics"]) or (do_v1 and "v1" not in r["metrics"])
+
+    def one(r):
+        q = by_id[r["question_id"]]
+        m = dict(r["metrics"])
+        if do_v2 and (overwrite or "correctness" not in m):
+            keep_v1 = m.get("v1")
+            m = evaluator.score(q, Answer(text=r["answer"], citations=r["citations"], accessed=r["accessed"]))
+            if keep_v1 is not None:
+                m["v1"] = keep_v1
+        if do_v1 and (overwrite or "v1" not in m):
+            # v1's ground-truth context is the curated excerpt; fall back to the reference answer
+            m["v1"] = v1.score(q.question, q.answer, q.context or q.answer, r["answer"],
+                               [s["text"] for s in r.get("sources") or []])
+        return r, m
 
     judged = 0
     for f in sorted(run_dir.rglob("n*.jsonl")):
         recs = [json.loads(line) for line in f.read_text().splitlines() if line.strip()]
-        todo = [r for r in recs if r["probe"] == "qa" and not r["skipped"] and not r["error"]
-                and (overwrite or "correctness" not in r["metrics"])]
+        todo = [r for r in recs if needs(r)]
         if not todo:
             continue
-        log(f"judging {len(todo)} answers in {f.relative_to(run_dir)}")
-
-        def one(r):
-            a = Answer(text=r["answer"], citations=r["citations"], accessed=r["accessed"])
-            return r, evaluator.score(by_id[r["question_id"]], a)
-
+        log(f"judging ({suite}) {len(todo)} answers in {f.relative_to(run_dir)}")
         with ThreadPoolExecutor(cfg.concurrency) as pool:
             for r, m in pool.map(one, todo):
                 r["metrics"] = m
