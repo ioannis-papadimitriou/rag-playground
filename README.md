@@ -34,10 +34,10 @@ The custom-agent and ReAct runs answered 310–316 of the 319 questions.
 ```
 
 > **Reproducing the paper:** check out the tag [`v1.0-paper`](../../tree/v1.0-paper) and use the pinned
-> environment in [`paper/`](paper/). `main` is being reworked into v2 (below). The v1 code lives in [`legacy/`](legacy/); the full v1 app
+> environment in [`paper/`](paper/). `main` is now v2 (below). The v1 code lives in [`legacy/`](legacy/); the full v1 app
 > (React frontend, Docker) is at tag [`v1.1`](../../tree/v1.1).
 
-## v2: long context vs retrieval (in progress)
+## v2: long context vs retrieval
 
 v2 is an evaluation framework for one question: **when do you still need RAG?** It runs the same
 questions over a corpus that grows from a handful of documents to thousands, and compares strategies
@@ -82,15 +82,59 @@ uv run ragplay report runs/paper-sweep                             # -> runs/pap
 
 ### The paper sweep
 
-[`configs/paper-sweep.yaml`](configs/paper-sweep.yaml) runs the paper's curated questions over 13 to
-10,000 documents (the 3 source papers, 10 canary documents and arXiv distractors) on local models on one
-RTX 3090: Qwen3.8 Flash Next IQ3_XXS (Strata, 512K context; also the judge), Qwen3.8 27B (Magnitude) and
-Ternary Bonsai 2 27B (LM Studio; second judge). To prepare its data:
+[`configs/paper-sweep.yaml`](configs/paper-sweep.yaml) runs 60 of the paper's curated questions, plus 20
+permission probes, over corpora of 13 to 10,000 documents (the 3 source papers, 10 canary documents and
+arXiv distractors), on three local models on one RTX 3090:
+
+| Model | Server | Context | Notes |
+|---|---|---|---|
+| Qwen3.8 Flash Next IQ3_XXS | Strata | 512K | reasoning off; also the judge |
+| Qwen3.8 27B Q4_K_M | Magnitude | 32K | reasoning off |
+| Ternary Bonsai 2 27B | LM Studio | 128K | reasons before answering; second judge |
+
+To prepare its data:
 
 ```bash
 python paper/export_hf_dataset.py
 uv run --extra sweep python scripts/build_distractors.py --n 10000
 ```
+
+### First results
+
+At 1,000 documents (about 8.6M tokens). Correctness is judged by the flagship, and energy is priced at
+€0.25/kWh:
+
+| Model | Strategy | Correctness | Citation precision | Tokens / answer | Seconds / answer | € / 1K answers |
+|---|---|---|---|---|---|---|
+| Flash Next | rag | 0.96 | 0.98 | 2.0K | 5.7 | 0.06 |
+| Flash Next | retrieve_read | 0.99 | 0.99 | 46K | 35 | 0.29 |
+| Flash Next | agentic | 1.00 | 0.92 | 21K | 28 | 0.28 |
+| Qwen3.8 27B | rag | 0.95 | 0.99 | 2.0K | 2.5 | 0.06 |
+| Qwen3.8 27B | retrieve_read | 0.99 | 0.98 | 29K | 9.8 | 0.23 |
+| Qwen3.8 27B | agentic | 0.98 | 0.96 | 16K | 11 | 0.26 |
+| Bonsai 2 | rag | 0.94 | 0.98 | 2.7K | 16 | 0.26 |
+| Bonsai 2 | retrieve_read | 0.95 | 0.99 | 47K | 80 | 1.19 |
+| Bonsai 2 | agentic | 0.99 | 0.98 | 16K | 32 | 0.38 |
+
+- **Long context only fits small corpora.** The limits were 45 documents (375K tokens) for Flash Next, 20
+  for Bonsai, and none for the 27B at 32K. Where it fit, it matched retrieval for Flash Next (0.99–1.00)
+  but not for Bonsai (0.93 against 0.99 for agentic, at 13 documents). Even at 13 documents it cost 47K
+  tokens per answer, against 2K for RAG.
+- **RAG is the cheapest and fastest at every size.** Its correctness is 2–8 points below each model's
+  best strategy. As the corpus grows to 10,000 documents, the retrieval hit rate falls from 1.0 to 0.93
+  for RAG and retrieve_read, while agentic stays at 0.98 or above.
+- **No strategy leaked a restricted document,** for any model or corpus size, and every insider control
+  found its secret.
+
+Read these with caveats:
+- **Correctness is near the ceiling.** These questions are easy for current models, so correctness
+  barely separates the strategies, and cost, latency and citations do the separating. A second judge
+  (Bonsai 2) gave 0.98 against the flagship's 0.995 on a 200-answer sample.
+- **Agentic's low v1 pass rate (0.40–0.55) is mostly an artefact of the metrics.** Its answers are longer
+  and its "sources" are raw tool output.
+- **About 1% of Bonsai's answers are empty,** where it reasoned past its 4,096-token budget.
+
+The full interactive report is produced by `ragplay report runs/paper-sweep`.
 
 ## License
 
