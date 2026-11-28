@@ -168,6 +168,13 @@ class RAG(Strategy):
                       sources=[(c.doc_id, c.text) for c, _ in hits])
 
 
+def _context_overflow(e: Exception) -> bool:
+    """The server rejected the prompt as longer than its context window."""
+    msg = str(e).lower()
+    return getattr(e, "status_code", None) == 400 and any(
+        w in msg for w in ("too long", "context length", "context size", "exceed", "maximum context"))
+
+
 class RetrieveRead(Strategy):
     name = "retrieve_read"
 
@@ -179,11 +186,19 @@ class RetrieveRead(Strategy):
         picked = self.index.search_documents_with_chunks(question, m=self.m, scope=scope, mode=self.mode)
         ids = [d for d, _ in picked]
         docs = [self.index.corpus.by_id[i] for i in ids]
-        ctx = format_docs(docs, max_tokens=self.max_context_tokens)
-        res = self.model.chat([
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": f"{ctx}\n\nQuestion: {question}\nAnswer:"},
-        ], static_prefix_tokens=estimate_tokens(SYSTEM))
+        budget = self.max_context_tokens
+        for attempt in range(4):
+            ctx = format_docs(docs, max_tokens=budget)
+            try:
+                res = self.model.chat([
+                    {"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": f"{ctx}\n\nQuestion: {question}\nAnswer:"},
+                ], static_prefix_tokens=estimate_tokens(SYSTEM))
+                break
+            except Exception as e:  # token estimates run low on some text; shrink and retry
+                if attempt == 3 or not _context_overflow(e):
+                    raise
+                budget = int(budget * 0.8)
         return Answer(text=res.text, accessed=ids, usage=res.usage, steps=1,
                       sources=[(d, c.text) for d, c in picked])
 

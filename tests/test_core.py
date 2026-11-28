@@ -4,7 +4,7 @@ import json
 import shutil
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, FakeModel
 
 from ragplayground.corpus import Document, Scope, build_sweep_corpus, doc_id_for
 from ragplayground.gate import gate, permission_sweep, retrieval_metrics
@@ -275,3 +275,61 @@ def test_end_to_end_run_report_and_gate(tmp_path, monkeypatch, fake):
     data["retrieval"]["bm25"]["recall@5"] = 1.5  # impossible -> must fail
     baseline.write_text(json.dumps(data))
     assert gate(str(cfg), str(baseline), "retrieval", log=lambda *_: None) == 1
+
+
+def test_resume_retries_errored_rows(tmp_path):
+    import json
+
+    from ragplayground.runner import _done_ids, _drop_errors
+    p = tmp_path / "cell.jsonl"
+    p.write_text(json.dumps({"question_id": "a", "error": None}) + "\n"
+                 + json.dumps({"question_id": "b", "error": "BadRequestError"}) + "\n")
+    assert _done_ids(p) == {"a"}
+    assert _drop_errors(p) == 1
+    assert [json.loads(l)["question_id"] for l in p.read_text().splitlines()] == ["a"]
+
+
+def _status_error(code, msg):
+    import httpx
+    from openai import APIStatusError
+
+    req = httpx.Request("POST", "http://x/v1/chat/completions")
+    return APIStatusError(msg, response=httpx.Response(code, request=req), body=None)
+
+
+def test_client_retries_overloaded_server(monkeypatch):
+    from ragplayground.llm import OpenAICompatible
+
+    m = OpenAICompatible("m", "http://127.0.0.1:9/v1")
+    monkeypatch.setattr(m, "RETRY_WAITS", (0, 0))
+    calls = []
+
+    def create(**kw):
+        calls.append(1)
+        if len(calls) < 3:
+            raise _status_error(503, "server is overloaded")
+        return "ok"
+
+    monkeypatch.setattr(m._client.chat.completions, "create", create)
+    assert m._create({})[0] == "ok" and len(calls) == 3
+
+
+def test_retrieve_read_shrinks_on_context_overflow(ci_index):
+    from ragplayground.strategies import RetrieveRead
+
+    class Picky(FakeModel):
+        def __init__(self):
+            super().__init__()
+            self.budgets = []
+
+        def chat(self, messages, tools=None, static_prefix_tokens=0):
+            n = len(messages[-1]["content"])
+            self.budgets.append(n)
+            if len(self.budgets) == 1:
+                raise _status_error(400, "prompt is too long: 33000 tokens")
+            return super().chat(messages, tools, static_prefix_tokens)
+
+    model = Picky()
+    a = RetrieveRead(model, ci_index, mode="bm25", docs=3, max_context_tokens=300).answer("warranty")
+    assert not a.error, a.error
+    assert len(model.budgets) == 2 and model.budgets[1] < model.budgets[0]

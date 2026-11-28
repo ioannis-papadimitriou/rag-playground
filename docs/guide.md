@@ -91,7 +91,24 @@ ragplay report runs/my-eval                      # summary.csv, charts, report.h
 ```
 
 - **Runs resume.** Each (model, strategy, corpus size) cell is a JSONL file; a rerun only adds what is
-  missing. Adding a strategy or raising `question_limit` later fills just the new answers.
+  missing, and retries answers that errored. Adding a strategy or raising `question_limit` later fills
+  just the new answers.
+- **Server hiccups are retried.** 503 (overloaded) and 429 responses are retried with backoff up to about
+  3 minutes; a prompt rejected as too long for the context window is shrunk and resent (retrieve_read).
+
+### Running on one local GPU
+
+- **Keep the harness off the GPU** when it shares one with the model server:
+  `CUDA_VISIBLE_DEVICES="" ragplay run ...`. Otherwise the local embedder and reranker take a few hundred
+  MB, which can push a tightly fitted server into out-of-memory errors. Embeddings are cached, so only
+  queries are embedded on the CPU.
+- **Use `--concurrency 1` for long prompts** on servers whose parallel requests share one KV cache
+  (llama.cpp, LM Studio): two 90K prompts do not fit a 128K context together.
+- **Give reasoning models room.** A model that thinks before answering can spend a small `max_tokens`
+  entirely on reasoning and return nothing. Turn reasoning off (`extra_body: {reasoning_effort: none}`,
+  if the server supports it) or raise `max_tokens` (4096 worked for us). Empty answers score 0, so this
+  shows up as a sudden quality drop on single-call strategies, but not on agentic, where each step gets a
+  fresh budget.
 - **Generation and judging are separate**, so one GPU can serve the model under test and the judge at
   different times, and you can re-judge with another model without regenerating.
 - **Pick the judge deliberately.** If it is also one of the models under test, the report says so:

@@ -81,7 +81,25 @@ class OpenAICompatible:
             base_url=base_url or os.environ.get("OPENAI_BASE_URL", "http://localhost:8080/v1"),
             api_key=api_key or os.environ.get("OPENAI_API_KEY", "not-needed"),
             timeout=timeout,
+            max_retries=0,  # retried in _create, with longer waits than the SDK's
         )
+
+    RETRY_WAITS = (5, 10, 20, 40, 60, 60)  # seconds; local servers answer 503 while short of memory
+
+    def _create(self, kwargs: dict) -> tuple[Any, float]:
+        """One completion, retried while the server is overloaded (503) or rate-limiting (429).
+        The returned seconds cover only the successful call, not the waiting."""
+        from openai import APIStatusError
+
+        for wait in (*self.RETRY_WAITS, None):
+            t0 = time.perf_counter()
+            try:
+                return self._client.chat.completions.create(**kwargs), time.perf_counter() - t0
+            except APIStatusError as e:
+                if wait is None or e.status_code not in (429, 503):
+                    raise
+                time.sleep(wait)
+        raise AssertionError("unreachable")
 
     def chat(self, messages, tools=None, static_prefix_tokens: int = 0) -> ChatResult:
         kwargs: dict[str, Any] = dict(model=self.name, messages=messages, temperature=self.temperature,
@@ -90,9 +108,7 @@ class OpenAICompatible:
             kwargs["tools"] = tools
         if self.extra_body:
             kwargs["extra_body"] = self.extra_body
-        t0 = time.perf_counter()
-        resp = self._client.chat.completions.create(**kwargs)
-        dt = time.perf_counter() - t0
+        resp, dt = self._create(kwargs)
         msg = resp.choices[0].message
         u = resp.usage
         cached = 0

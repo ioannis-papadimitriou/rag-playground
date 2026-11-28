@@ -45,8 +45,8 @@ models:
   # Ternary Bonsai 2 27B (Q2_0, 8.6 GB) on LM Studio: cheap; second judge for cross-checks.
   - name: ternary-bonsai-2-27b
     base_url: "http://localhost:1234/v1"
-    context_tokens: 262144
-    max_tokens: 1024
+    context_tokens: 131072   # largest that fits a 3090 in LM Studio (262144 fails to load)
+    max_tokens: 4096   # reasons before answering; 1024 left 15–28% of answers empty
 
 # No inline judge: judge afterwards with `ragplay judge` (see top), so only one server runs at a time.
 # Judge: the flagship (on the CI smoke set it judged 48 answers in 1m53s with no unparseable verdicts;

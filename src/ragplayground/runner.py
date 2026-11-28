@@ -112,10 +112,24 @@ def _cell_path(out: Path, model: str, strategy: str, size: int) -> Path:
     return out / safe / strategy / f"n{size:05d}.jsonl"
 
 
-def _done_ids(path: Path) -> set[str]:
+def _rows(path: Path) -> list[dict]:
     if not path.exists():
-        return set()
-    return {json.loads(line)["question_id"] for line in path.read_text().splitlines() if line.strip()}
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def _done_ids(path: Path) -> set[str]:
+    """Questions already answered. Rows that errored don't count, so a rerun retries them."""
+    return {r["question_id"] for r in _rows(path) if not r.get("error")}
+
+
+def _drop_errors(path: Path) -> int:
+    """Remove errored rows before retrying them, so each question keeps one row."""
+    rows = _rows(path)
+    keep = [r for r in rows if not r.get("error")]
+    if len(keep) != len(rows):
+        path.write_text("".join(json.dumps(r) + "\n" for r in keep))
+    return len(rows) - len(keep)
 
 
 def load_corpus_parts(cfg: Config) -> tuple[list[Question], list[Document], list[Document]]:
@@ -174,6 +188,8 @@ def run(cfg: Config, log=print, models: list[str] | None = None) -> Path:
             evaluator = Evaluator(corpus, judge)
 
             for sname, sparams, path in pending:
+                if n_err := _drop_errors(path):
+                    log(f"  {sname}: retrying {n_err} errored answers")
                 done = _done_ids(path)
                 todo = [q for q in questions if q.id not in done]
                 params = dict(sparams)

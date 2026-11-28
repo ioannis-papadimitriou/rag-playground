@@ -14,6 +14,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("config")
     p.add_argument("--report", action="store_true", help="build the report afterwards")
     p.add_argument("--model", action="append", help="only run this model (repeatable)")
+    p.add_argument("--concurrency", type=int, default=None,
+                   help="override the config's parallel requests (1 when long prompts share one KV cache)")
 
     p = sub.add_parser("judge", help="add LLM-judged metrics to a finished run")
     p.add_argument("run_dir")
@@ -55,7 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "run":
         from .runner import Config, run
 
-        out = run(Config.load(args.config), models=args.model)
+        cfg = Config.load(args.config)
+        if args.concurrency:
+            cfg.concurrency = args.concurrency
+        out = run(cfg, models=args.model)
         if args.report:
             from .report import report
 
