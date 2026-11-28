@@ -290,11 +290,15 @@ def test_resume_retries_errored_rows(tmp_path):
 
 
 def _status_error(code, msg):
-    import httpx
+    """An openai APIStatusError without an HTTP response (the SDK's HTTP library varies by version)."""
     from openai import APIStatusError
 
-    req = httpx.Request("POST", "http://x/v1/chat/completions")
-    return APIStatusError(msg, response=httpx.Response(code, request=req), body=None)
+    class _Err(APIStatusError):
+        def __init__(self):
+            Exception.__init__(self, msg)
+            self.status_code = code
+
+    return _Err()
 
 
 def test_client_retries_overloaded_server(monkeypatch):
