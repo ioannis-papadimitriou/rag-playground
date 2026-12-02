@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --locked
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/llama.cpp
           key: llama-cpp-qwen2.5-0.5b-q4km
